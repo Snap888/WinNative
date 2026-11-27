@@ -823,12 +823,11 @@ static bool create_pipeline_layouts(VkRenderer* r) {
         return false;
     }
 
-    // Window/cursor: push constants = float xform[6] + vec2 viewSize + vec4 uvRect
-    // + int swapRB = 52 bytes
+    // Window: transform + UVs + sampler selection + source-space DLS/CASLite controls = 72 bytes.
     VkPushConstantRange pcr_window = {0};
     pcr_window.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     pcr_window.offset = 0;
-    pcr_window.size = 52;
+    pcr_window.size = 72;
 
     VkPipelineLayoutCreateInfo plci = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     plci.setLayoutCount = 1;
@@ -2290,12 +2289,19 @@ static VkPreRotatedRect scale_rect_from_swapchain(const VkRenderer* r, VkPreRota
 static void push_window_constants(VkCommandBuffer cmd, VkPipelineLayout layout,
                                   const float xform[6], float view_w, float view_h,
                                   float u0, float v0, float u1, float v1,
-                                  bool swap_rb) {
+                                  bool swap_rb, int scale_filter,
+                                  int dls_enabled, float dls_strength,
+                                  int caslite_enabled, float caslite_strength) {
     struct {
         float xform[6];
         float view_size[2];
         float uv_rect[4];
         int32_t swap_rb;
+        int32_t scale_filter;
+        int32_t dls_enabled;
+        float dls_strength;
+        int32_t caslite_enabled;
+        float caslite_strength;
     } pc;
     memcpy(pc.xform, xform, sizeof(pc.xform));
     pc.view_size[0] = view_w;
@@ -2305,6 +2311,11 @@ static void push_window_constants(VkCommandBuffer cmd, VkPipelineLayout layout,
     pc.uv_rect[2] = u1;
     pc.uv_rect[3] = v1;
     pc.swap_rb = swap_rb ? 1 : 0;
+    pc.scale_filter = scale_filter;
+    pc.dls_enabled = dls_enabled ? 1 : 0;
+    pc.dls_strength = dls_strength;
+    pc.caslite_enabled = caslite_enabled ? 1 : 0;
+    pc.caslite_strength = caslite_strength;
     vkCmdPushConstants(cmd, layout,
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                        0, sizeof(pc), &pc);
@@ -2411,6 +2422,19 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
     VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &r->quad_vbo, &offset);
 
+    int dls_enabled = 0, caslite_enabled = 0;
+    float dls_strength = 0.0f, caslite_strength = 0.0f;
+    for (uint32_t i = 0; i < s->effect_count; i++) {
+        const VkEffectSlot* effect = &s->effects[i];
+        if (effect->type == VK_EFFECT_DLS && effect->param0 > 0.0f) {
+            dls_enabled = 1;
+            dls_strength = effect->param0;
+        } else if (effect->type == VK_EFFECT_CASLITE && effect->param0 > 0.0f) {
+            caslite_enabled = 1;
+            caslite_strength = effect->param0;
+        }
+    }
+
     for (uint32_t i = 0; i < s->window_count; i++) {
         const VkRenderableWindow* w = &s->windows[i];
         if (!w->texture || !w->texture->ready) continue;
@@ -2424,7 +2448,9 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
         transformed_view_size(&view_w, &view_h, r->swapchain_transform);
         push_window_constants(cmd, r->pipelines.window_layout, pre_xf,
                               (float)view_w, (float)view_h,
-                              w->u0, w->v0, w->u1, w->v1, s->swap_rb);
+                              w->u0, w->v0, w->u1, w->v1, s->swap_rb,
+                              r->scale_filter, dls_enabled, dls_strength,
+                              caslite_enabled, caslite_strength);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 r->pipelines.window_layout, 0, 1, &w->texture->descriptor_set,
                                 0, NULL);
@@ -2447,7 +2473,8 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
         transformed_view_size(&view_w, &view_h, r->swapchain_transform);
         push_window_constants(cmd, r->pipelines.window_layout, pre_xf,
                               (float)view_w, (float)view_h,
-                              0.0f, 0.0f, 1.0f, 1.0f, false);
+                              0.0f, 0.0f, 1.0f, 1.0f, false,
+                              0, 0, 0.0f, 0, 0.0f);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 r->pipelines.window_layout, 0, 1,
                                 &s->cursor_texture->descriptor_set, 0, NULL);
@@ -2457,9 +2484,12 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
 
 static void run_effect(VkRenderer* r, VkCommandBuffer cmd, VkEffectSlot* eff,
                        VkDescriptorSet src_set, uint32_t target_w, uint32_t target_h,
-                       uint32_t source_w, uint32_t source_h, bool offscreen) {
+                       bool offscreen) {
     VkPipeline pipe = VK_NULL_HANDLE;
-    if ((uint32_t)eff->type < VK_EFFECT_COUNT) {
+    if (eff->type == VK_EFFECT_DLS || eff->type == VK_EFFECT_CASLITE) {
+        /* These effects are evaluated in window.frag at source-texture resolution. */
+        pipe = offscreen ? r->pipelines.offscreen_blit_pipeline : r->pipelines.blit_pipeline;
+    } else if ((uint32_t)eff->type < VK_EFFECT_COUNT) {
         pipe = offscreen ? r->pipelines.offscreen_effect_pipelines[eff->type]
                          : r->pipelines.effect_pipelines[eff->type];
     }
@@ -2477,13 +2507,6 @@ static void run_effect(VkRenderer* r, VkCommandBuffer cmd, VkEffectSlot* eff,
     float pc[6];
     pc[0] = (float)target_w;
     pc[1] = (float)target_h;
-    if (eff->type == VK_EFFECT_DLS || eff->type == VK_EFFECT_CASLITE) {
-        /* Wint 5.0 evaluates these filters using the source texture's texel footprint.
-         * The effect chain input may already be upscaled, so keep the kernel radius
-         * anchored to the guest/DRI3 source dimensions instead of the output extent. */
-        pc[0] = (float)(source_w > 0 ? source_w : target_w);
-        pc[1] = (float)(source_h > 0 ? source_h : target_h);
-    }
     pc[2] = eff->param0;
     pc[3] = eff->param1;
     pc[4] = eff->param2;
@@ -3150,9 +3173,7 @@ static bool record_and_submit_frame(VkRenderer* r) {
             vkCmdBeginRenderPass(f->cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
             uint32_t target_w = last ? final_extent.width : rpbi.renderArea.extent.width;
             uint32_t target_h = last ? final_extent.height : rpbi.renderArea.extent.height;
-            run_effect(r, f->cmd, eff, src_offscreen->descriptor_set, target_w, target_h,
-                       snap.source_width > 0 ? snap.source_width : snap.screen_width,
-                       snap.source_height > 0 ? snap.source_height : snap.screen_height, !last);
+            run_effect(r, f->cmd, eff, src_offscreen->descriptor_set, target_w, target_h, !last);
             vkCmdEndRenderPass(f->cmd);
             if (!last) {
                 src_offscreen = &r->offscreen[dst_idx];
