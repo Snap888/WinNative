@@ -187,7 +187,7 @@ typedef struct VkScene {
 
 typedef struct VkPipelineSet {
     VkDescriptorSetLayout sampler_set_layout;
-    VkPipelineLayout      window_layout;     // push constants: xform[6] + viewSize
+    VkPipelineLayout      window_layout;     // 72-byte transform/UV + scale-filter + source-space sharpen constants
     VkPipelineLayout      effect_layout;     // push constants: resolution + effect params
     VkPipeline            fsr_easu_pipeline;
     VkPipeline            fsr_rcas_pipeline;
