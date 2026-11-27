@@ -468,14 +468,16 @@ static int objects_ensure(void) {
     MK(P_NTSC, ntsc_code, "ntsc");
     MK(P_CRT, crt_code, "crt");
     MK(P_DEBAND, deband_code, "deband");
-    MK(P_DLS, effect_dls_caslite_frag, "dls");
-    MK(P_CASLITE, effect_dls_caslite_frag, "caslite");
 #undef MK
+    /* DLS/CASLite use a compact fragment push-constant block (resolution first).
+     * They must not use upscale_vert, whose first 16 bytes are NDC coordinates. */
     VkShaderModule quad = shader(quad_vert, sizeof(quad_vert));
     if (!quad) { g_vk.DestroyShaderModule(g_dev, vert, NULL); goto fail; }
+    g_pipe[P_DLS] = post_pipeline(quad, effect_dls_caslite_frag, sizeof(effect_dls_caslite_frag), "dls");
+    g_pipe[P_CASLITE] = post_pipeline(quad, effect_dls_caslite_frag, sizeof(effect_dls_caslite_frag), "caslite");
     g_pipe[P_ANR] = post_pipeline(quad, anr_spatial_frag, sizeof(anr_spatial_frag), "anr_spatial");
     g_vk.DestroyShaderModule(g_dev, quad, NULL);
-    if (!g_pipe[P_ANR]) { g_vk.DestroyShaderModule(g_dev, vert, NULL); goto fail; }
+    if (!g_pipe[P_DLS] || !g_pipe[P_CASLITE] || !g_pipe[P_ANR]) { g_vk.DestroyShaderModule(g_dev, vert, NULL); goto fail; }
     g_vk.DestroyShaderModule(g_dev, vert, NULL);
     g_ready = 1;
     wnc_log("effects", "chain ready: 16 passes (ANR Spatial, SGSR, SGSR HQ, NIS, FSR EASU+RCAS, CAS, DLS, CASLite, colour, FXAA, Toon, HDR, NTSC, CRT, deband) on %s", vkp_gpu_name());
