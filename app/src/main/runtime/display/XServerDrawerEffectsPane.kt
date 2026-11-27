@@ -583,6 +583,28 @@ internal fun ScreenEffectsPaneContent(
                     }
 
                     NavBooleanRow(
+                        title = "DLS (Dynamic Luma Sharpening)",
+                        checked = state.dlsEnabled,
+                        onCheckedChange = listener::onDLSEnabledChanged,
+                    )
+                    if (state.dlsEnabled) {
+                        NavSliderRow(label = stringResource(R.string.session_drawer_strength),
+                            valueText = "${state.dlsStrength}%", value = state.dlsStrength.toFloat(),
+                            valueRange = 0f..100f, steps = 99,
+                            onValueChange = { listener.onDLSStrengthChanged(it.roundToInt().coerceIn(0, 100)) })
+                    }
+                    NavBooleanRow(
+                        title = "CASLite (Adaptive Sharpen)",
+                        checked = state.casLiteEnabled,
+                        onCheckedChange = listener::onCASLiteEnabledChanged,
+                    )
+                    if (state.casLiteEnabled) {
+                        NavSliderRow(label = stringResource(R.string.session_drawer_strength),
+                            valueText = "${state.casLiteStrength}%", value = state.casLiteStrength.toFloat(),
+                            valueRange = 0f..100f, steps = 99,
+                            onValueChange = { listener.onCASLiteStrengthChanged(it.roundToInt().coerceIn(0, 100)) })
+                    }
+                    NavBooleanRow(
                         title = stringResource(R.string.session_drawer_scanlines),
                         checked = state.scanlinesEnabled,
                         onCheckedChange = listener::onScanlinesEnabledChanged,

@@ -101,6 +101,7 @@ set(SHADER_LIST
     "effect_coloradj:frag:effect_coloradj_frag"
     "effect_colorgrade:frag:effect_colorgrade_frag"
     "effect_sharpen:frag:effect_sharpen_frag"
+    "effect_dls_caslite:frag:effect_dls_caslite_frag"
     "effect_scanlines:frag:effect_scanlines_frag"
     "effect_colorblind:frag:effect_colorblind_frag"
     "effect_pixelate:frag:effect_pixelate_frag"

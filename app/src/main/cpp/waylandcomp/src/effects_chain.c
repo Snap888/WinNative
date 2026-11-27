@@ -27,6 +27,7 @@
 #include "deband_frag.h"
 #include "shaders/quad_vert.spv.h"
 #include "shaders/anr_spatial_frag.spv.h"
+#include "shaders/effect_dls_caslite_frag.spv.h"
 
 #define FX_FORMAT VK_FORMAT_R8G8B8A8_UNORM /* the default: every SDR frame */
 /* The chain's target format and the scene's view format. R8G8B8A8 always, except while an HDR scene
@@ -43,6 +44,8 @@ struct fx_settings {
     int anr_quality;    /* 0..6 */
     int sharp_pct;      /* 0..300 for ANR; legacy modes use 0..100 */
     int cas_on, cas_pct;
+    int dls_on, dls_pct;
+    int caslite_on, caslite_pct;
     int hdr_on;
     int deband_on, deband_pct; /* 0..200 */
     int color_on;       /* derived: grade not neutral */
@@ -78,9 +81,16 @@ void vkp_effects_set_anr_quality(int quality) {
     set_begin(); g_set.anr_quality = quality; set_end();
 }
 void vkp_effects_set_cas(int enabled, int pct) {
-    if (pct < 0) pct = 0;
-    if (pct > 100) pct = 100;
+    if (pct < 0) pct = 0; if (pct > 100) pct = 100;
     set_begin(); g_set.cas_on = enabled ? 1 : 0; g_set.cas_pct = pct; set_end();
+}
+void vkp_effects_set_dls(int enabled, int pct) {
+    if (pct < 0) pct = 0; if (pct > 100) pct = 100;
+    set_begin(); g_set.dls_on = enabled ? 1 : 0; g_set.dls_pct = pct; set_end();
+}
+void vkp_effects_set_caslite(int enabled, int pct) {
+    if (pct < 0) pct = 0; if (pct > 100) pct = 100;
+    set_begin(); g_set.caslite_on = enabled ? 1 : 0; g_set.caslite_pct = pct; set_end();
 }
 void vkp_effects_set_hdr(int enabled) { set_begin(); g_set.hdr_on = enabled ? 1 : 0; set_end(); }
 void vkp_effects_set_deband(int enabled, int pct) {
@@ -116,7 +126,7 @@ static const char *scaling_name(int m) {
 static int spatial_mode(int m) { return (m >= 3 && m <= 8) || m == 9; }
 static int cas_active(const struct fx_settings *s) { return s->cas_on && s->cas_pct > 0; }
 static int effect_count(const struct fx_settings *s) {
-    return s->fxaa + s->toon + s->color_on + cas_active(s) + s->hdr_on + s->ntsc + s->crt + s->deband_on;
+    return s->fxaa + s->toon + s->color_on + cas_active(s) + (s->dls_on && s->dls_pct > 0) + (s->caslite_on && s->caslite_pct > 0) + s->hdr_on + s->ntsc + s->crt + s->deband_on;
 }
 
 static void log_settings(const struct fx_settings *s) {
@@ -129,6 +139,8 @@ static void log_settings(const struct fx_settings *s) {
     n = snprintf(line, sizeof(line), "scaling=%s", scaling_name(s->scaling));
     if (spatial_mode(s->scaling)) n += snprintf(line + n, sizeof(line) - n, " %d%%", s->sharp_pct);
     if (cas_active(s)) n += snprintf(line + n, sizeof(line) - n, ", CAS on %d%%", s->cas_pct);
+    if (s->dls_on && s->dls_pct > 0) n += snprintf(line + n, sizeof(line) - n, ", DLS on %d%%", s->dls_pct);
+    if (s->caslite_on && s->caslite_pct > 0) n += snprintf(line + n, sizeof(line) - n, ", CASLite on %d%%", s->caslite_pct);
     else n += snprintf(line + n, sizeof(line) - n, ", CAS off");
     n += snprintf(line + n, sizeof(line) - n, ", Look=\"%s\"", s->look);
     if (s->color_on)
@@ -208,7 +220,7 @@ static VkDescriptorSetLayout g_dsl;
 static VkPipelineLayout g_pl;
 static VkDescriptorPool g_dpool;
 static VkSampler g_sampler;  /* linear, clamp-to-edge: what the X11 chain samples its targets with */
-enum { P_SGSR, P_SGSR_HQ, P_NIS, P_EASU, P_RCAS, P_CAS, P_COLOR, P_FXAA, P_TOON, P_HDR, P_NTSC, P_CRT, P_DEBAND, P_ANR, P_COUNT };
+enum { P_SGSR, P_SGSR_HQ, P_NIS, P_EASU, P_RCAS, P_CAS, P_COLOR, P_FXAA, P_TOON, P_HDR, P_NTSC, P_CRT, P_DEBAND, P_ANR, P_DLS, P_CASLITE, P_COUNT };
 static VkPipeline g_pipe[P_COUNT];
 static struct fx_target g_t[2], g_mid; /* ping-pong pair + the EASU output (FSR only) */
 /* The scene image belongs to vk_present; only its view + descriptor live here. */
@@ -454,6 +466,8 @@ static int objects_ensure(void) {
     MK(P_NTSC, ntsc_code, "ntsc");
     MK(P_CRT, crt_code, "crt");
     MK(P_DEBAND, deband_code, "deband");
+    MK(P_DLS, effect_dls_caslite_frag, "dls");
+    MK(P_CASLITE, effect_dls_caslite_frag, "caslite");
 #undef MK
     VkShaderModule quad = shader(quad_vert, sizeof(quad_vert));
     if (!quad) { g_vk.DestroyShaderModule(g_dev, vert, NULL); goto fail; }
@@ -462,7 +476,7 @@ static int objects_ensure(void) {
     if (!g_pipe[P_ANR]) { g_vk.DestroyShaderModule(g_dev, vert, NULL); goto fail; }
     g_vk.DestroyShaderModule(g_dev, vert, NULL);
     g_ready = 1;
-    wnc_log("effects", "chain ready: 14 passes (ANR Spatial, SGSR, SGSR HQ, NIS, FSR EASU+RCAS, CAS, colour, FXAA, Toon, HDR, NTSC, CRT, deband) on %s", vkp_gpu_name());
+    wnc_log("effects", "chain ready: 16 passes (ANR Spatial, SGSR, SGSR HQ, NIS, FSR EASU+RCAS, CAS, DLS, CASLite, colour, FXAA, Toon, HDR, NTSC, CRT, deband) on %s", vkp_gpu_name());
     return 0;
 fail:
     objects_destroy();
@@ -612,12 +626,14 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
         /* ---- stage 2: the effects, in the X11 renderer's locked order
          *      FXAA -> Toon -> Colour -> CAS -> HDR -> NTSC -> CRT -> Debanding (terminal dither).
          * Each writes the free ping-pong target; the one just read becomes free. */
-        enum { FX_FXAA, FX_TOON, FX_COLOR, FX_CAS, FX_HDR, FX_NTSC, FX_CRT, FX_DEBAND };
-        int order[8], n = 0;
+        enum { FX_FXAA, FX_TOON, FX_COLOR, FX_CAS, FX_DLS, FX_CASLITE, FX_HDR, FX_NTSC, FX_CRT, FX_DEBAND };
+        int order[10], n = 0;
         if (s->fxaa) order[n++] = FX_FXAA;
         if (s->toon) order[n++] = FX_TOON;
         if (s->color_on) order[n++] = FX_COLOR;
         if (cas_active(s)) order[n++] = FX_CAS;
+        if (s->dls_on && s->dls_pct > 0) order[n++] = FX_DLS;
+        if (s->caslite_on && s->caslite_pct > 0) order[n++] = FX_CASLITE;
         if (s->hdr_on) order[n++] = FX_HDR;
         if (s->ntsc) order[n++] = FX_NTSC;
         if (s->crt) order[n++] = FX_CRT;
@@ -638,6 +654,8 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
                 break;
             }
             case FX_CAS: pr.extra = (float)s->cas_pct / 100.0f; pass(cmd, g_pipe[P_CAS], dst, cur_ds, &pr, sizeof(pr)); break;
+            case FX_DLS: pr.extra = (float)s->dls_pct / 100.0f; pr.pad = 1.0f; pass(cmd, g_pipe[P_DLS], dst, cur_ds, &pr, sizeof(pr)); break;
+            case FX_CASLITE: pr.extra = (float)s->caslite_pct / 100.0f; pr.pad = 2.0f; pass(cmd, g_pipe[P_CASLITE], dst, cur_ds, &pr, sizeof(pr)); break;
             case FX_HDR: pass(cmd, g_pipe[P_HDR], dst, cur_ds, &pr, sizeof(pr)); break;
             case FX_NTSC:
                 /* cos/sin(chromaPhase*0.5) has period 4 in the counter: mod 4 keeps the shimmer exact. */

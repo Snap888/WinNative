@@ -125,6 +125,8 @@ typedef enum VkEffectType {
     VK_EFFECT_PIXELATE = 13,
     VK_EFFECT_ANR_SPATIAL = 14,
     VK_EFFECT_FSR = 15,
+    VK_EFFECT_DLS = 16,
+    VK_EFFECT_CASLITE = 17,
     VK_EFFECT_COUNT
 } VkEffectType;
 

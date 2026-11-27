@@ -72,6 +72,8 @@ void vkp_effects_set_upscale_sharpness(int pct);
 void vkp_effects_set_anr_quality(int quality); /* 0..6 reconstruction profiles */
 /* CAS toggle + slider 0..100 (0 = the pass is off). */
 void vkp_effects_set_cas(int enabled, int pct);
+void vkp_effects_set_dls(int enabled, int pct);
+void vkp_effects_set_caslite(int enabled, int pct);
 void vkp_effects_set_hdr(int enabled);
 /* Terminal dither: slider 0..200 -> strength/100 LSBs. */
 void vkp_effects_set_deband(int enabled, int pct);

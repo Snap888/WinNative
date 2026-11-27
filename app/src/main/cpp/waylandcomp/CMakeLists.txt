@@ -45,6 +45,7 @@ target_include_directories(wnwayland PRIVATE
         ../snapframe/include
         # Committed SPIR-V of the screen-effect chain (src/effects_chain.c, src/hdr_compose.c).
         shaders
+        ${WINLATOR_GENERATED_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/../adrenotools/include
 )
 
@@ -76,10 +77,11 @@ if (TARGET dxbc AND TARGET wfg)
     target_compile_options(wnwayland PRIVATE -fvisibility=hidden)
     target_compile_features(wnwayland PRIVATE cxx_std_17)
     target_link_libraries(wnwayland dxbc wfg)
-    add_dependencies(wnwayland winlator_shaders)
 else()
     target_sources(wnwayland PRIVATE src/framegen_engine_stub.c)
 endif()
+target_include_directories(wnwayland PRIVATE ${WINLATOR_GENERATED_DIR})
+add_dependencies(wnwayland winlator_shaders)
 
 add_library(wayland-server SHARED IMPORTED)
 set_target_properties(wayland-server PROPERTIES IMPORTED_LOCATION

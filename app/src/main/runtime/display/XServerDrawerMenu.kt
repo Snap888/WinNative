@@ -659,6 +659,10 @@ data class XServerDrawerState(
     val tint: Int = 0,
     val sharpenEnabled: Boolean = false,
     val sharpenStrength: Int = 50,
+    val dlsEnabled: Boolean = false,
+    val dlsStrength: Int = 50,
+    val casLiteEnabled: Boolean = false,
+    val casLiteStrength: Int = 50,
     val scanlinesEnabled: Boolean = false,
     val scanlinesIntensity: Int = 50,
     val pixelateEnabled: Boolean = false,
@@ -1119,6 +1123,10 @@ interface XServerDrawerActionListener {
     fun onSharpenEnabledChanged(enabled: Boolean)
 
     fun onSharpenStrengthChanged(value: Int)
+    fun onDLSEnabledChanged(enabled: Boolean)
+    fun onDLSStrengthChanged(value: Int)
+    fun onCASLiteEnabledChanged(enabled: Boolean)
+    fun onCASLiteStrengthChanged(value: Int)
 
     fun onScanlinesEnabledChanged(enabled: Boolean)
 
@@ -1257,6 +1265,10 @@ fun buildXServerDrawerState(
     tint: Int = 0,
     sharpenEnabled: Boolean = false,
     sharpenStrength: Int = 50,
+    dlsEnabled: Boolean = false,
+    dlsStrength: Int = 50,
+    casLiteEnabled: Boolean = false,
+    casLiteStrength: Int = 50,
     scanlinesEnabled: Boolean = false,
     scanlinesIntensity: Int = 50,
     pixelateEnabled: Boolean = false,
@@ -1347,7 +1359,7 @@ fun buildXServerDrawerState(
                 active = sgsrEnabled || vividEnabled || colorProfile > 0 ||
                     brightness != 0 || contrast != 0 || gammaPercent != 100 || scaleFilter != 0 ||
                     saturation != 100 || temperature != 0 || tint != 0 ||
-                    sharpenEnabled || scanlinesEnabled || pixelateEnabled || colorBlind != 0,
+                    sharpenEnabled || dlsEnabled || casLiteEnabled || scanlinesEnabled || pixelateEnabled || colorBlind != 0,
             ),
             XServerDrawerItem(
                 itemId = R.id.main_menu_pause,
@@ -1470,6 +1482,10 @@ fun buildXServerDrawerState(
         tint = tint,
         sharpenEnabled = sharpenEnabled,
         sharpenStrength = sharpenStrength,
+        dlsEnabled = dlsEnabled,
+        dlsStrength = dlsStrength,
+        casLiteEnabled = casLiteEnabled,
+        casLiteStrength = casLiteStrength,
         scanlinesEnabled = scanlinesEnabled,
         scanlinesIntensity = scanlinesIntensity,
         pixelateEnabled = pixelateEnabled,

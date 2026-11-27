@@ -1046,6 +1046,8 @@ static bool create_pipelines(VkRenderer* r) {
     r->pipelines.effect_pipelines[VK_EFFECT_SHARPEN] = create_graphics_pipeline(
         r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.swapchain_pass,
         false, false, NULL);
+    r->pipelines.effect_pipelines[VK_EFFECT_DLS] = create_graphics_pipeline(r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.swapchain_pass, false, false, NULL);
+    r->pipelines.effect_pipelines[VK_EFFECT_CASLITE] = create_graphics_pipeline(r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.swapchain_pass, false, false, NULL);
     r->pipelines.effect_pipelines[VK_EFFECT_SCANLINES] = create_graphics_pipeline(
         r, vs_quad, fs_scanlines, r->pipelines.effect_layout, r->pipelines.swapchain_pass,
         false, false, NULL);
@@ -1109,6 +1111,8 @@ static bool create_pipelines(VkRenderer* r) {
     r->pipelines.offscreen_effect_pipelines[VK_EFFECT_SHARPEN] = create_graphics_pipeline(
         r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.offscreen_pass,
         false, false, NULL);
+    r->pipelines.offscreen_effect_pipelines[VK_EFFECT_DLS] = create_graphics_pipeline(r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.offscreen_pass, false, false, NULL);
+    r->pipelines.offscreen_effect_pipelines[VK_EFFECT_CASLITE] = create_graphics_pipeline(r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.offscreen_pass, false, false, NULL);
     r->pipelines.offscreen_effect_pipelines[VK_EFFECT_SCANLINES] = create_graphics_pipeline(
         r, vs_quad, fs_scanlines, r->pipelines.effect_layout, r->pipelines.offscreen_pass,
         false, false, NULL);

@@ -17,6 +17,8 @@ public abstract class Effect {
     public static final int TYPE_PIXELATE  = 13;
     public static final int TYPE_ANR_SPATIAL = 14;
     public static final int TYPE_FSR = 15;
+    public static final int TYPE_DLS = 16;
+    public static final int TYPE_CASLITE = 17;
 
     public abstract int getNativeType();
 

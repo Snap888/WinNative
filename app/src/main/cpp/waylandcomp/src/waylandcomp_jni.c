@@ -443,6 +443,15 @@ Java_com_winlator_cmod_runtime_display_wayland_WaylandCompositor_nativeSetANRQua
     vkp_effects_set_anr_quality(quality);
 }
 
+JNIEXPORT void JNICALL
+Java_com_winlator_cmod_runtime_display_wayland_WaylandCompositor_nativeSetDLS(JNIEnv *env, jclass clazz, jboolean enabled, jint strength) {
+    vkp_effects_set_dls(enabled ? 1 : 0, strength);
+}
+JNIEXPORT void JNICALL
+Java_com_winlator_cmod_runtime_display_wayland_WaylandCompositor_nativeSetCASLite(JNIEnv *env, jclass clazz, jboolean enabled, jint strength) {
+    vkp_effects_set_caslite(enabled ? 1 : 0, strength);
+}
+
 /* AMD CAS sharpen toggle + level 0..100 (0 = pass off). */
 JNIEXPORT void JNICALL
 Java_com_winlator_cmod_runtime_display_wayland_WaylandCompositor_nativeSetCas(JNIEnv *env, jclass clazz, jboolean enabled, jint sharpness) {

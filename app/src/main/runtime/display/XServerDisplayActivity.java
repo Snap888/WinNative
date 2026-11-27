@@ -564,6 +564,10 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     private int tint = 0;
     private boolean sharpenEnabled = false;
     private int sharpenStrength = 50;
+    private boolean dlsEnabled = false;
+    private int dlsStrength = 50;
+    private boolean casLiteEnabled = false;
+    private int casLiteStrength = 50;
     private boolean scanlinesEnabled = false;
     private int scanlinesIntensity = 50;
     private boolean pixelateEnabled = false;
@@ -5588,6 +5592,10 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
                 tint,
                 sharpenEnabled,
                 sharpenStrength,
+                dlsEnabled,
+                dlsStrength,
+                casLiteEnabled,
+                casLiteStrength,
                 scanlinesEnabled,
                 scanlinesIntensity,
                 pixelateEnabled,
@@ -6336,6 +6344,10 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
                         renderDrawerMenu();
                     }
 
+                    @Override public void onDLSEnabledChanged(boolean enabled) { dlsEnabled=enabled; saveScreenEffectsSettings(); applyScreenEffects(); renderDrawerMenu(); }
+                    @Override public void onDLSStrengthChanged(int value) { dlsStrength=Math.max(0,Math.min(100,value)); saveScreenEffectsSettings(); applyScreenEffects(); renderDrawerMenu(); }
+                    @Override public void onCASLiteEnabledChanged(boolean enabled) { casLiteEnabled=enabled; saveScreenEffectsSettings(); applyScreenEffects(); renderDrawerMenu(); }
+                    @Override public void onCASLiteStrengthChanged(int value) { casLiteStrength=Math.max(0,Math.min(100,value)); saveScreenEffectsSettings(); applyScreenEffects(); renderDrawerMenu(); }
                     @Override
                     public void onScanlinesEnabledChanged(boolean enabled) {
                         scanlinesEnabled = enabled;
@@ -7045,6 +7057,8 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
                 WaylandCompositor.nativeSetUpscaler(selectedUpscaler);
                 WaylandCompositor.nativeSetUpscaleSharpness(fsrEnabled ? fsrSharpness : (anrEnabled ? anrSharpness : sgsrSharpness));
                 WaylandCompositor.nativeSetANRQuality(anrQuality);
+                WaylandCompositor.nativeSetDLS(dlsEnabled, dlsStrength);
+                WaylandCompositor.nativeSetCASLite(casLiteEnabled, casLiteStrength);
             } catch (Throwable t) {
                 Log.w("XServerDisplayActivity", "Failed to apply Wayland ANR settings", t);
             }
@@ -7095,6 +7109,8 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         composer.removeEffect(composer.getEffect(ColorGradeEffect.class));
         composer.removeEffect(composer.getEffect(PixelateEffect.class));
         composer.removeEffect(composer.getEffect(SharpenEffect.class));
+        composer.removeEffect(composer.getEffect(com.winlator.cmod.runtime.display.renderer.effects.DLSEffect.class));
+        composer.removeEffect(composer.getEffect(com.winlator.cmod.runtime.display.renderer.effects.CASLiteEffect.class));
         composer.removeEffect(composer.getEffect(HDREffect.class));
         composer.removeEffect(composer.getEffect(NaturalEffect.class));
         composer.removeEffect(composer.getEffect(CRTEffect.class));
@@ -7127,6 +7143,14 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             SharpenEffect sharpen = new SharpenEffect();
             sharpen.setStrength(sharpenStrength / 100.0f);
             composer.addEffect(sharpen);
+        }
+        if (dlsEnabled) {
+            com.winlator.cmod.runtime.display.renderer.effects.DLSEffect fx = new com.winlator.cmod.runtime.display.renderer.effects.DLSEffect();
+            fx.setStrength(dlsStrength / 100.0f); composer.addEffect(fx);
+        }
+        if (casLiteEnabled) {
+            com.winlator.cmod.runtime.display.renderer.effects.CASLiteEffect fx = new com.winlator.cmod.runtime.display.renderer.effects.CASLiteEffect();
+            fx.setStrength(casLiteStrength / 100.0f); composer.addEffect(fx);
         }
 
         switch (colorProfile) {
@@ -7193,6 +7217,8 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         tint = 0;
         sharpenEnabled = false;
         sharpenStrength = 50;
+        dlsEnabled = false; dlsStrength = 50;
+        casLiteEnabled = false; casLiteStrength = 50;
         scanlinesEnabled = false;
         scanlinesIntensity = 50;
         pixelateEnabled = false;
@@ -7220,6 +7246,10 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             tint = Math.max(-100, Math.min(100, o.optInt("tint", 0)));
             sharpenEnabled = o.optBoolean("sharpenEnabled", false);
             sharpenStrength = Math.max(0, Math.min(100, o.optInt("sharpenStrength", 50)));
+            dlsEnabled = o.optBoolean("dlsEnabled", false);
+            dlsStrength = Math.max(0, Math.min(100, o.optInt("dlsStrength", 50)));
+            casLiteEnabled = o.optBoolean("casLiteEnabled", false);
+            casLiteStrength = Math.max(0, Math.min(100, o.optInt("casLiteStrength", 50)));
             scanlinesEnabled = o.optBoolean("scanlinesEnabled", false);
             scanlinesIntensity = Math.max(0, Math.min(100, o.optInt("scanlinesIntensity", 50)));
             pixelateEnabled = o.optBoolean("pixelateEnabled", false);
@@ -7246,6 +7276,8 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             o.put("tint", tint);
             o.put("sharpenEnabled", sharpenEnabled);
             o.put("sharpenStrength", sharpenStrength);
+            o.put("dlsEnabled", dlsEnabled); o.put("dlsStrength", dlsStrength);
+            o.put("casLiteEnabled", casLiteEnabled); o.put("casLiteStrength", casLiteStrength);
             o.put("scanlinesEnabled", scanlinesEnabled);
             o.put("scanlinesIntensity", scanlinesIntensity);
             o.put("pixelateEnabled", pixelateEnabled);

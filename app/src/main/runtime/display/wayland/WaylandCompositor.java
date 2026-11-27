@@ -212,6 +212,8 @@ public final class WaylandCompositor {
     public static native void nativeSetANRQuality(int quality);
     public static native void nativeSetUpscaleSharpness(int sharpness);
     public static native void nativeSetCas(boolean enabled, int sharpness);
+    public static native void nativeSetDLS(boolean enabled, int strength);
+    public static native void nativeSetCASLite(boolean enabled, int strength);
     public static native void nativeSetHdr(boolean enabled);
     public static native void nativeSetDeband(boolean enabled, int strength);
     public static native void nativeSetScreenEffects(float brightness, float contrast, float gamma, float saturation,
