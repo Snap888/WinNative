@@ -678,12 +678,14 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
             }
             case FX_CAS: pr.extra = (float)s->cas_pct / 100.0f; pass(cmd, g_pipe[P_CAS], dst, cur_ds, &pr, sizeof(pr)); break;
             case FX_DLS: {
-                struct pc_dls_caslite pc = {{(float)cw, (float)ch}, (float)s->dls_pct / 100.0f, 0.0f, 0.0f, 1.0f};
+                /* Use the source-pixel footprint, not one output texel after upscaling. */
+                struct pc_dls_caslite pc = {{(float)scene_w, (float)scene_h}, (float)s->dls_pct / 100.0f, 0.0f, 0.0f, 1.0f};
                 pass(cmd, g_pipe[P_DLS], dst, cur_ds, &pc, sizeof(pc));
                 break;
             }
             case FX_CASLITE: {
-                struct pc_dls_caslite pc = {{(float)cw, (float)ch}, (float)s->caslite_pct / 100.0f, 0.0f, 0.0f, 2.0f};
+                /* Match DLS: filter at the original scene-pixel footprint. */
+                struct pc_dls_caslite pc = {{(float)scene_w, (float)scene_h}, (float)s->caslite_pct / 100.0f, 0.0f, 0.0f, 2.0f};
                 pass(cmd, g_pipe[P_CASLITE], dst, cur_ds, &pc, sizeof(pc));
                 break;
             }
