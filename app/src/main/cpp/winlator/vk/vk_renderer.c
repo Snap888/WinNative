@@ -42,6 +42,7 @@
 #include "shaders/effect_coloradj_frag.spv.h"
 #include "shaders/effect_colorgrade_frag.spv.h"
 #include "shaders/effect_sharpen_frag.spv.h"
+#include "shaders/effect_dls_caslite_frag.spv.h"
 #include "shaders/effect_scanlines_frag.spv.h"
 #include "shaders/effect_colorblind_frag.spv.h"
 #include "shaders/effect_pixelate_frag.spv.h"
@@ -975,6 +976,7 @@ static bool create_pipelines(VkRenderer* r) {
     VkShaderModule fs_coloradj = load_shader_module(r, effect_coloradj_frag, effect_coloradj_frag_size);
     VkShaderModule fs_colorgrade = load_shader_module(r, effect_colorgrade_frag, effect_colorgrade_frag_size);
     VkShaderModule fs_sharpen = load_shader_module(r, effect_sharpen_frag, effect_sharpen_frag_size);
+    VkShaderModule fs_dls_caslite = load_shader_module(r, effect_dls_caslite_frag, effect_dls_caslite_frag_size);
     VkShaderModule fs_scanlines = load_shader_module(r, effect_scanlines_frag, effect_scanlines_frag_size);
     VkShaderModule fs_colorblind = load_shader_module(r, effect_colorblind_frag, effect_colorblind_frag_size);
     VkShaderModule fs_pixelate = load_shader_module(r, effect_pixelate_frag, effect_pixelate_frag_size);
@@ -986,7 +988,7 @@ static bool create_pipelines(VkRenderer* r) {
     if (!vs_window || !fs_window || !fs_cursor || !vs_quad || !fs_blit
         || !fs_crt || !fs_vivid || !fs_hdr || !fs_natural
         || !fs_toon || !fs_ntsc || !fs_ntsc2 || !fs_coloradj
-        || !fs_colorgrade || !fs_sharpen || !fs_scanlines
+        || !fs_colorgrade || !fs_sharpen || !fs_dls_caslite || !fs_scanlines
         || !fs_colorblind || !fs_pixelate
         || !fs_sgsr1 || !fs_anr_spatial
         || !vs_upscale || !fs_fsr_easu || !fs_fsr_rcas) {
@@ -1046,8 +1048,8 @@ static bool create_pipelines(VkRenderer* r) {
     r->pipelines.effect_pipelines[VK_EFFECT_SHARPEN] = create_graphics_pipeline(
         r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.swapchain_pass,
         false, false, NULL);
-    r->pipelines.effect_pipelines[VK_EFFECT_DLS] = create_graphics_pipeline(r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.swapchain_pass, false, false, NULL);
-    r->pipelines.effect_pipelines[VK_EFFECT_CASLITE] = create_graphics_pipeline(r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.swapchain_pass, false, false, NULL);
+    r->pipelines.effect_pipelines[VK_EFFECT_DLS] = create_graphics_pipeline(r, vs_quad, fs_dls_caslite, r->pipelines.effect_layout, r->pipelines.swapchain_pass, false, false, NULL);
+    r->pipelines.effect_pipelines[VK_EFFECT_CASLITE] = create_graphics_pipeline(r, vs_quad, fs_dls_caslite, r->pipelines.effect_layout, r->pipelines.swapchain_pass, false, false, NULL);
     r->pipelines.effect_pipelines[VK_EFFECT_SCANLINES] = create_graphics_pipeline(
         r, vs_quad, fs_scanlines, r->pipelines.effect_layout, r->pipelines.swapchain_pass,
         false, false, NULL);
@@ -1111,8 +1113,8 @@ static bool create_pipelines(VkRenderer* r) {
     r->pipelines.offscreen_effect_pipelines[VK_EFFECT_SHARPEN] = create_graphics_pipeline(
         r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.offscreen_pass,
         false, false, NULL);
-    r->pipelines.offscreen_effect_pipelines[VK_EFFECT_DLS] = create_graphics_pipeline(r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.offscreen_pass, false, false, NULL);
-    r->pipelines.offscreen_effect_pipelines[VK_EFFECT_CASLITE] = create_graphics_pipeline(r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.offscreen_pass, false, false, NULL);
+    r->pipelines.offscreen_effect_pipelines[VK_EFFECT_DLS] = create_graphics_pipeline(r, vs_quad, fs_dls_caslite, r->pipelines.effect_layout, r->pipelines.offscreen_pass, false, false, NULL);
+    r->pipelines.offscreen_effect_pipelines[VK_EFFECT_CASLITE] = create_graphics_pipeline(r, vs_quad, fs_dls_caslite, r->pipelines.effect_layout, r->pipelines.offscreen_pass, false, false, NULL);
     r->pipelines.offscreen_effect_pipelines[VK_EFFECT_SCANLINES] = create_graphics_pipeline(
         r, vs_quad, fs_scanlines, r->pipelines.effect_layout, r->pipelines.offscreen_pass,
         false, false, NULL);
@@ -1141,6 +1143,7 @@ static bool create_pipelines(VkRenderer* r) {
     vkDestroyShaderModule(r->device, fs_coloradj, NULL);
     vkDestroyShaderModule(r->device, fs_colorgrade, NULL);
     vkDestroyShaderModule(r->device, fs_sharpen, NULL);
+    vkDestroyShaderModule(r->device, fs_dls_caslite, NULL);
     vkDestroyShaderModule(r->device, fs_scanlines, NULL);
     vkDestroyShaderModule(r->device, fs_colorblind, NULL);
     vkDestroyShaderModule(r->device, fs_pixelate, NULL);
