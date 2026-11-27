@@ -157,8 +157,10 @@ void main() {
             float localContrast = clamp((gx + gy) * 2.0, 0.0, 1.0);
             vec3 crossAverage = (neighborN + neighborS + neighborW + neighborE) * 0.25;
             vec3 detail = center - crossAverage;
-            reconstructed += detail * (0.12 * localContrast);
-            reconstructed = clamp(reconstructed, lo - 0.035, hi + 0.035);
+            // Keep Edge Adaptive+ from re-emphasising individual low-resolution
+            // texels: the previous 0.12 gain made pixel boundaries too prominent.
+            reconstructed += detail * (0.04 * localContrast);
+            reconstructed = clamp(reconstructed, lo - 0.025, hi + 0.025);
         } else if (quality == 5) {
             // Detail Recovery+: recover fine texture along the local edge normal while
             // keeping the edge tangent stable. The luma-only correction avoids chroma halos.
