@@ -2,7 +2,7 @@
 layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 outColor;
 layout(set = 0, binding = 0) uniform sampler2D screenTexture;
-layout(push_constant) uniform PC { vec4 ndc; vec2 resolution; float strength; float mode; } pc;
+layout(push_constant) uniform PC { vec2 resolution; float mode; float strength; float p2; float p3; } pc;
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 vec3 blurCross(vec2 uv, vec2 t) {
     return (texture(screenTexture,uv+vec2(0.0,-t.y)).rgb+texture(screenTexture,uv+vec2(0.0,t.y)).rgb
