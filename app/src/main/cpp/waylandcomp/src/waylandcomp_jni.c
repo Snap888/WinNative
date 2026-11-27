@@ -432,6 +432,13 @@ Java_com_winlator_cmod_runtime_display_wayland_WaylandCompositor_nativeSetUpscal
     vkp_effects_set_scaling(mode);
 }
 
+/* Screen scaling filter: 0=default, 1=nearest, 2=linear, 3=Catmull-Rom bicubic. */
+JNIEXPORT void JNICALL
+Java_com_winlator_cmod_runtime_display_wayland_WaylandCompositor_nativeSetScaleFilter(JNIEnv *env, jclass clazz, jint mode) {
+    (void)env; (void)clazz;
+    vkp_effects_set_scale_filter(mode);
+}
+
 /* The upscaler's sharpness slider 0..100 for legacy modes, 0..300 for ANR mode 9. */
 JNIEXPORT void JNICALL
 Java_com_winlator_cmod_runtime_display_wayland_WaylandCompositor_nativeSetUpscaleSharpness(JNIEnv *env, jclass clazz, jint sharpness) {
