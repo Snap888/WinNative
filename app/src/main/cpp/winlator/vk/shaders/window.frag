@@ -60,7 +60,7 @@ vec3 sampleCatmullRom(vec2 uv) {
         for (int x = -1; x <= 2; ++x) {
             float weight = wy * cubicWeight(float(x) - f.x);
             ivec2 coord = clamp(base + ivec2(x, y), minPixel, maxPixel);
-            sum += texelFetch(srcTexture, coord, 0).rgb * weight;
+            sum += texture(srcTexture, (vec2(coord) + 0.5) / vec2(size)).rgb * weight;
             total += weight;
         }
     }
