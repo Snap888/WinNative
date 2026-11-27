@@ -1100,6 +1100,14 @@ interface XServerDrawerActionListener {
 
     fun onSGSRSharpnessChanged(sharpness: Int)
 
+    fun onFSREnabledChanged(enabled: Boolean)
+    fun onFSRRenderScaleChanged(scale: Int)
+    fun onFSRSharpnessChanged(sharpness: Int)
+    fun onANREnabledChanged(enabled: Boolean)
+    fun onANRRenderScaleChanged(scale: Int)
+    fun onANRSharpnessChanged(sharpness: Int)
+    fun onANRQualityChanged(quality: Int)
+
     fun onVividEnabledChanged(enabled: Boolean)
 
     fun onVividStrengthChanged(strength: Int)
