@@ -7057,6 +7057,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
                 WaylandCompositor.nativeSetUpscaler(selectedUpscaler);
                 WaylandCompositor.nativeSetUpscaleSharpness(fsrEnabled ? fsrSharpness : (anrEnabled ? anrSharpness : sgsrSharpness));
                 WaylandCompositor.nativeSetANRQuality(anrQuality);
+                WaylandCompositor.nativeSetScaleFilter(scaleFilter);
                 WaylandCompositor.nativeSetDLS(dlsEnabled, dlsStrength);
                 WaylandCompositor.nativeSetCASLite(casLiteEnabled, casLiteStrength);
             } catch (Throwable t) {
