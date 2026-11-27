@@ -137,11 +137,11 @@ static int effect_count(const struct fx_settings *s) {
 static void log_settings(const struct fx_settings *s) {
     char line[400];
     int n;
-    if (!spatial_mode(s->scaling) && !effect_count(s)) {
-        wnc_log("effects", "all off: scaling=%s (plain blit)", scaling_name(s->scaling));
+    if (!spatial_mode(s->scaling) && !effect_count(s) && s->scale_filter != 3) {
+        wnc_log("effects", "all off: upscaler=%s, scale-filter=%d (plain blit)", scaling_name(s->scaling), s->scale_filter);
         return;
     }
-    n = snprintf(line, sizeof(line), "scaling=%s", scaling_name(s->scaling));
+    n = snprintf(line, sizeof(line), "scaling=%s, scale-filter=%d", scaling_name(s->scaling), s->scale_filter);
     if (spatial_mode(s->scaling)) n += snprintf(line + n, sizeof(line) - n, " %d%%", s->sharp_pct);
     if (cas_active(s)) n += snprintf(line + n, sizeof(line) - n, ", CAS on %d%%", s->cas_pct);
     if (s->dls_on && s->dls_pct > 0) n += snprintf(line + n, sizeof(line) - n, ", DLS on %d%%", s->dls_pct);
@@ -612,6 +612,9 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
             struct fx_target *dst = FREE_TARGET();
             if (cubic_resize) {
                 /* Neutral Catmull-Rom 4x4 reconstruction, shared with ANR quality profile 1. */
+                barrier(cmd, scene, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+                        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
                 struct pc_anr pc = {0};
                 pc.resolution[0] = (float)scene_w;
                 pc.resolution[1] = (float)scene_h;
