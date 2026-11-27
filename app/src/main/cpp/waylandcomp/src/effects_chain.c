@@ -41,6 +41,7 @@ static VkFormat g_fx_fmt = FX_FORMAT, g_scene_fmt = FX_FORMAT;
 
 struct fx_settings {
     int scaling;        /* 0..9 */
+    int scale_filter;   /* 0=default linear, 1=nearest, 2=linear, 3=Catmull-Rom bicubic */
     int anr_quality;    /* 0..6 */
     int sharp_pct;      /* 0..300 for ANR; legacy modes use 0..100 */
     int cas_on, cas_pct;
@@ -69,6 +70,10 @@ static void set_end(void) { g_changed = 1; pthread_mutex_unlock(&g_lock); }
 void vkp_effects_set_scaling(int mode) {
     if (mode < 0 || mode > 9) mode = 0;
     set_begin(); g_set.scaling = mode; set_end();
+}
+void vkp_effects_set_scale_filter(int mode) {
+    if (mode < 0 || mode > 3) mode = 0;
+    set_begin(); g_set.scale_filter = mode; set_end();
 }
 void vkp_effects_set_upscale_sharpness(int pct) {
     if (pct < 0) pct = 0;
@@ -169,12 +174,12 @@ int vkp_effects_sync(void) {
 
 int vkp_effects_active(void) {
     vkp_effects_sync();
-    return spatial_mode(g_cur.scaling) || effect_count(&g_cur) > 0;
+    return spatial_mode(g_cur.scaling) || effect_count(&g_cur) > 0 || g_cur.scale_filter == 3;
 }
 
 VkFilter vkp_effects_blit_filter(void) {
     vkp_effects_sync();
-    return g_cur.scaling == 2 ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    return g_cur.scale_filter == 1 ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
 }
 
 /* ------------------------------------------------------------------ push constants
@@ -543,11 +548,12 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
     if (spatial_mode(s->scaling) && (s->scaling == 6 || s->scaling == 9 || upscaling)) spatial = s->scaling;
     const int nfx = effect_count(s);
     const int resize = cw != scene_w || ch != scene_h;
+    const int cubic_resize = s->scale_filter == 3 && resize && !spatial;
     /* Passes that write the ping-pong pair: the scaling/resize stage (if any) + the effects.
      * Two targets are needed once any pass reads what an earlier one wrote. */
     const int npasses = ((spatial || resize) ? 1 : 0) + nfx;
 
-    if ((spatial || nfx) && objects_ensure() == 0 && scene_ensure(scene, scene_w, scene_h) == 0 &&
+    if ((spatial || nfx || cubic_resize) && objects_ensure() == 0 && scene_ensure(scene, scene_w, scene_h) == 0 &&
         target_ensure(&g_t[0], cw, ch, "chain") == 0 && (npasses < 2 || target_ensure(&g_t[1], cw, ch, "chain") == 0) &&
         (!(spatial == 4 || spatial == 5) || target_ensure(&g_mid, cw, ch, "EASU") == 0)) {
         /* `cur` = the image the next pass samples; `cur_ds` its descriptor. Every pass writes the
@@ -603,21 +609,31 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
             }
             cur = dst; cur_ds = dst->ds;
         } else if (resize) {
-            /* No spatial pass: a plain filtered resize to the chain resolution first (Linear or
-             * Nearest per the scaling mode), so the effects run at output resolution like X11. */
             struct fx_target *dst = FREE_TARGET();
-            barrier(cmd, scene, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
-                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
-            barrier(cmd, dst->img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
-            VkImageBlit bl = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffsets = {{0, 0, 0}, {scene_w, scene_h, 1}},
-                              .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstOffsets = {{0, 0, 0}, {cw, ch, 1}}};
-            g_vk.CmdBlitImage(cmd, scene, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                              1, &bl, vkp_effects_blit_filter());
-            barrier(cmd, dst->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
-                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+            if (cubic_resize) {
+                /* Neutral Catmull-Rom 4x4 reconstruction, shared with ANR quality profile 1. */
+                struct pc_anr pc = {0};
+                pc.resolution[0] = (float)scene_w;
+                pc.resolution[1] = (float)scene_h;
+                pc.renderScale = 1.0f;
+                pc.sharpness = 0.0f;
+                pc.quality = 1.0f;
+                pass(cmd, g_pipe[P_ANR], dst, g_scene.ds, &pc, sizeof(pc));
+            } else {
+                /* Nearest and linear use Vulkan's transfer blit. */
+                barrier(cmd, scene, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+                barrier(cmd, dst->img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                        VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+                VkImageBlit bl = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffsets = {{0, 0, 0}, {scene_w, scene_h, 1}},
+                                  .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstOffsets = {{0, 0, 0}, {cw, ch, 1}}};
+                g_vk.CmdBlitImage(cmd, scene, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                  1, &bl, vkp_effects_blit_filter());
+                barrier(cmd, dst->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+                        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+            }
             cur = dst; cur_ds = dst->ds;
         } else {
             /* Scene already at output size: the first effect samples it directly. */
