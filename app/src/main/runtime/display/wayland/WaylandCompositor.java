@@ -208,6 +208,7 @@ public final class WaylandCompositor {
     public static native void nativeSetSnapFrameDebugMode(int mode);
 
     public static native void nativeSetUpscaler(int mode); // mode 9 = shared ANR Spatial shader
+    public static native void nativeSetScaleFilter(int mode); // 0=default, 1=nearest, 2=linear, 3=Catmull-Rom
     public static native void nativeSetUpscaleSharpness(int sharpness);
     public static native void nativeSetANRQuality(int quality);
     public static native void nativeSetCas(boolean enabled, int sharpness);
