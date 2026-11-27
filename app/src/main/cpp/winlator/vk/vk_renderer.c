@@ -2457,7 +2457,7 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
 
 static void run_effect(VkRenderer* r, VkCommandBuffer cmd, VkEffectSlot* eff,
                        VkDescriptorSet src_set, uint32_t target_w, uint32_t target_h,
-                       bool offscreen) {
+                       uint32_t source_w, uint32_t source_h, bool offscreen) {
     VkPipeline pipe = VK_NULL_HANDLE;
     if ((uint32_t)eff->type < VK_EFFECT_COUNT) {
         pipe = offscreen ? r->pipelines.offscreen_effect_pipelines[eff->type]
@@ -2477,6 +2477,13 @@ static void run_effect(VkRenderer* r, VkCommandBuffer cmd, VkEffectSlot* eff,
     float pc[6];
     pc[0] = (float)target_w;
     pc[1] = (float)target_h;
+    if (eff->type == VK_EFFECT_DLS || eff->type == VK_EFFECT_CASLITE) {
+        /* Wint 5.0 evaluates these filters using the source texture's texel footprint.
+         * The effect chain input may already be upscaled, so keep the kernel radius
+         * anchored to the guest/DRI3 source dimensions instead of the output extent. */
+        pc[0] = (float)(source_w > 0 ? source_w : target_w);
+        pc[1] = (float)(source_h > 0 ? source_h : target_h);
+    }
     pc[2] = eff->param0;
     pc[3] = eff->param1;
     pc[4] = eff->param2;
@@ -3143,7 +3150,9 @@ static bool record_and_submit_frame(VkRenderer* r) {
             vkCmdBeginRenderPass(f->cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
             uint32_t target_w = last ? final_extent.width : rpbi.renderArea.extent.width;
             uint32_t target_h = last ? final_extent.height : rpbi.renderArea.extent.height;
-            run_effect(r, f->cmd, eff, src_offscreen->descriptor_set, target_w, target_h, !last);
+            run_effect(r, f->cmd, eff, src_offscreen->descriptor_set, target_w, target_h,
+                       snap.source_width > 0 ? snap.source_width : snap.screen_width,
+                       snap.source_height > 0 ? snap.source_height : snap.screen_height, !last);
             vkCmdEndRenderPass(f->cmd);
             if (!last) {
                 src_offscreen = &r->offscreen[dst_idx];
