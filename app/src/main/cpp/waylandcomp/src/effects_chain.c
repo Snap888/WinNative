@@ -184,6 +184,8 @@ struct pc_sgsr  { float ndc[4]; float vp[4]; float edge; };        /* also NIS: 
 struct pc_easu  { float ndc[4]; uint32_t con0[4], con1[4], con2[4], con3[4]; float outW, outH; };
 struct pc_rcas  { float ndc[4]; uint32_t con[4]; float outW, outH; };
 struct pc_res   { float ndc[4]; float res[2]; float extra; float pad; }; /* fxaa/toon/hdr/crt (res), cas (sharpness), ntsc (frameCount), deband (strength) */
+/* DLS/CASLite shader has no NDC prefix: vec2 resolution + strength + p1 + p2 + mode (24 bytes). */
+struct pc_dls_caslite { float resolution[2]; float strength; float p1; float p2; float mode; };
 struct pc_color { float ndc[4]; float b, c, g, s; };
 #define PC_MAX_SIZE sizeof(struct pc_easu) /* 88 bytes, the largest */
 
@@ -654,8 +656,16 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
                 break;
             }
             case FX_CAS: pr.extra = (float)s->cas_pct / 100.0f; pass(cmd, g_pipe[P_CAS], dst, cur_ds, &pr, sizeof(pr)); break;
-            case FX_DLS: pr.extra = (float)s->dls_pct / 100.0f; pr.pad = 1.0f; pass(cmd, g_pipe[P_DLS], dst, cur_ds, &pr, sizeof(pr)); break;
-            case FX_CASLITE: pr.extra = (float)s->caslite_pct / 100.0f; pr.pad = 2.0f; pass(cmd, g_pipe[P_CASLITE], dst, cur_ds, &pr, sizeof(pr)); break;
+            case FX_DLS: {
+                struct pc_dls_caslite pc = {{(float)cw, (float)ch}, (float)s->dls_pct / 100.0f, 0.0f, 0.0f, 1.0f};
+                pass(cmd, g_pipe[P_DLS], dst, cur_ds, &pc, sizeof(pc));
+                break;
+            }
+            case FX_CASLITE: {
+                struct pc_dls_caslite pc = {{(float)cw, (float)ch}, (float)s->caslite_pct / 100.0f, 0.0f, 0.0f, 2.0f};
+                pass(cmd, g_pipe[P_CASLITE], dst, cur_ds, &pc, sizeof(pc));
+                break;
+            }
             case FX_HDR: pass(cmd, g_pipe[P_HDR], dst, cur_ds, &pr, sizeof(pr)); break;
             case FX_NTSC:
                 /* cos/sin(chromaPhase*0.5) has period 4 in the counter: mod 4 keeps the shimmer exact. */
