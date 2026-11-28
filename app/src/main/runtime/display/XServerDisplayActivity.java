@@ -2082,9 +2082,11 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         super.onCreate(savedInstanceState);
         adaptivePerformanceController = new com.winlator.cmod.runtime.display.performance.AdaptivePerformanceController(this);
         adaptivePerformanceController.start();
-        com.winlator.cmod.runtime.display.performance.Fsr4NpuCompatibility.Report fsr4Report =
-                com.winlator.cmod.runtime.display.performance.Fsr4NpuCompatibility.inspect(this);
-        Log.i("XServerDisplayActivity", fsr4Report.toLogString());
+        new Thread(() -> {
+            com.winlator.cmod.runtime.display.performance.Fsr4NpuCompatibility.Report fsr4Report =
+                    com.winlator.cmod.runtime.display.performance.Fsr4NpuCompatibility.inspect(getApplicationContext());
+            Log.i("XServerDisplayActivity", fsr4Report.toLogString());
+        }, "FSR4CompatibilityProbe").start();
         startFrameGenThermalPolicy();
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
