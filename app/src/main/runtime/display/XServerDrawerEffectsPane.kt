@@ -336,16 +336,30 @@ internal fun ScreenEffectsPaneContent(
                 Column(verticalArrangement = Arrangement.spacedBy((8f * paneScale).dp)) {
                     PaneSectionLabel(stringResource(R.string.session_drawer_color_profile))
 
-                    val profiles =
-                        listOf(
-                            0 to stringResource(R.string.session_drawer_color_profile_disabled),
-                            1 to stringResource(R.string.session_drawer_color_profile_hdr),
-                            2 to stringResource(R.string.session_drawer_color_profile_natural),
-                            4 to stringResource(R.string.session_drawer_color_profile_toon),
-                            3 to stringResource(R.string.session_drawer_color_profile_crt),
-                            5 to stringResource(R.string.session_drawer_color_profile_ntsc),
-                            6 to stringResource(R.string.session_drawer_color_profile_ntsc2),
-                        )
+                    val profiles = listOf(
+                        0 to "Disabled",
+                        1 to "DLS",
+                        2 to "CRT",
+                        3 to "HDR",
+                        4 to "Natural",
+                        5 to "Vibrance",
+                        6 to "Curves",
+                        7 to "CASLite",
+                        8 to "Technicolor",
+                        9 to "Levels",
+                        10 to "Game Clarity",
+                        11 to "Cinematic",
+                        12 to "Vivid",
+                        13 to "Competitive",
+                        14 to "Adaptive Sharpen",
+                        15 to "Filmic",
+                        16 to "Arcade",
+                        17 to "Retro CRT",
+                        18 to "Upscale Sharp",
+                        19 to "Pixel Clean",
+                        20 to "Anime Edge",
+                        21 to "Color Boost",
+                    )
 
                     ChipFlow {
                         profiles.forEach { (id, label) ->
@@ -575,6 +589,21 @@ internal fun ScreenEffectsPaneContent(
                         title = stringResource(R.string.session_drawer_scale_bicubic),
                         checked = state.scaleFilter == 3,
                         onCheckedChange = { on -> listener.onScaleFilterSelected(if (on) 3 else 0) },
+                    )
+                    NavBooleanRow(
+                        title = "Winlator 5.0 SGSR",
+                        checked = state.scaleFilter == 4,
+                        onCheckedChange = { on -> listener.onScaleFilterSelected(if (on) 4 else 0) },
+                    )
+                    NavBooleanRow(
+                        title = "Winlator 5.0 FSR",
+                        checked = state.scaleFilter == 5,
+                        onCheckedChange = { on -> listener.onScaleFilterSelected(if (on) 5 else 0) },
+                    )
+                    NavBooleanRow(
+                        title = "Winlator 5.0 Lanczos 2",
+                        checked = state.scaleFilter == 6,
+                        onCheckedChange = { on -> listener.onScaleFilterSelected(if (on) 6 else 0) },
                     )
                 }
             }
