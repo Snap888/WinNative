@@ -25,6 +25,9 @@
 #include "ntsc_frag.h"
 #include "crt_frag.h"
 #include "deband_frag.h"
+#include "shaders/quad_vert.spv.h"
+#include "shaders/anr_spatial_frag.spv.h"
+#include "shaders/effect_dls_caslite_frag.spv.h"
 
 #define FX_FORMAT VK_FORMAT_R8G8B8A8_UNORM /* the default: every SDR frame */
 /* The chain's target format and the scene's view format. R8G8B8A8 always, except while an HDR scene
@@ -37,9 +40,13 @@ static VkFormat g_fx_fmt = FX_FORMAT, g_scene_fmt = FX_FORMAT;
 /* ------------------------------------------------------------------ settings */
 
 struct fx_settings {
-    int scaling;        /* 0..8 */
-    int sharp_pct;      /* 0..100, the upscaler's own slider */
+    int scaling;        /* 0..9 */
+    int scale_filter;   /* 0=default linear, 1=nearest, 2=linear, 3=Catmull-Rom bicubic */
+    int anr_quality;    /* 0..6 */
+    int sharp_pct;      /* 0..300 for ANR; legacy modes use 0..100 */
     int cas_on, cas_pct;
+    int dls_on, dls_pct;
+    int caslite_on, caslite_pct;
     int hdr_on;
     int deband_on, deband_pct; /* 0..200 */
     int color_on;       /* derived: grade not neutral */
@@ -51,7 +58,7 @@ struct fx_settings {
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct fx_settings g_set = {
-    .scaling = 0, .sharp_pct = 75, .cas_on = 0, .cas_pct = 60, .deband_pct = 100,
+    .scaling = 0, .sharp_pct = 12, .anr_quality = 4, .cas_on = 0, .cas_pct = 60, .deband_pct = 100,
     .gamma = 1.0f, .saturation = 1.0f, .s_raw = 100.0f, .look = "Off"};
 static volatile int g_changed;
 static struct fx_settings g_cur; /* the compositor thread's per-frame snapshot */
@@ -61,18 +68,34 @@ static void set_begin(void) { pthread_mutex_lock(&g_lock); }
 static void set_end(void) { g_changed = 1; pthread_mutex_unlock(&g_lock); }
 
 void vkp_effects_set_scaling(int mode) {
-    if (mode < 0 || mode > 8) mode = 0;
+    if (mode < 0 || mode > 9) mode = 0;
     set_begin(); g_set.scaling = mode; set_end();
+}
+void vkp_effects_set_scale_filter(int mode) {
+    if (mode < 0 || mode > 3) mode = 0;
+    set_begin(); g_set.scale_filter = mode; set_end();
 }
 void vkp_effects_set_upscale_sharpness(int pct) {
     if (pct < 0) pct = 0;
-    if (pct > 100) pct = 100;
+    if (pct > 300) pct = 300;
     set_begin(); g_set.sharp_pct = pct; set_end();
 }
+void vkp_effects_set_anr_quality(int quality) {
+    if (quality < 0) quality = 0;
+    if (quality > 6) quality = 6;
+    set_begin(); g_set.anr_quality = quality; set_end();
+}
 void vkp_effects_set_cas(int enabled, int pct) {
-    if (pct < 0) pct = 0;
-    if (pct > 100) pct = 100;
+    if (pct < 0) pct = 0; if (pct > 100) pct = 100;
     set_begin(); g_set.cas_on = enabled ? 1 : 0; g_set.cas_pct = pct; set_end();
+}
+void vkp_effects_set_dls(int enabled, int pct) {
+    if (pct < 0) pct = 0; if (pct > 100) pct = 100;
+    set_begin(); g_set.dls_on = enabled ? 1 : 0; g_set.dls_pct = pct; set_end();
+}
+void vkp_effects_set_caslite(int enabled, int pct) {
+    if (pct < 0) pct = 0; if (pct > 100) pct = 100;
+    set_begin(); g_set.caslite_on = enabled ? 1 : 0; g_set.caslite_pct = pct; set_end();
 }
 void vkp_effects_set_hdr(int enabled) { set_begin(); g_set.hdr_on = enabled ? 1 : 0; set_end(); }
 void vkp_effects_set_deband(int enabled, int pct) {
@@ -102,26 +125,31 @@ void vkp_effects_set_look(const char *name) {
 }
 
 static const char *scaling_name(int m) {
-    static const char *n[] = {"None", "Linear", "Nearest", "SGSR", "FSR", "FSR Fit", "Sharpen", "NIS", "SGSR HQ"};
-    return (m >= 0 && m <= 8) ? n[m] : "?";
+    static const char *n[] = {"None", "Linear", "Nearest", "SGSR", "FSR", "FSR Fit", "Sharpen", "NIS", "SGSR HQ", "ANR Spatial"};
+    return (m >= 0 && m <= 9) ? n[m] : "?";
 }
-static int spatial_mode(int m) { return m >= 3 && m <= 8; }
+static int spatial_mode(int m) { return (m >= 3 && m <= 8) || m == 9; }
 static int cas_active(const struct fx_settings *s) { return s->cas_on && s->cas_pct > 0; }
+/* Sharpening is a single budget, not three stacked filters. CAS wins, then DLS, then CASLite. */
+static int dls_active(const struct fx_settings *s) { return !cas_active(s) && s->dls_on && s->dls_pct > 0; }
+static int caslite_active(const struct fx_settings *s) { return !cas_active(s) && !dls_active(s) && s->caslite_on && s->caslite_pct > 0; }
 static int effect_count(const struct fx_settings *s) {
-    return s->fxaa + s->toon + s->color_on + cas_active(s) + s->hdr_on + s->ntsc + s->crt + s->deband_on;
+    return s->fxaa + s->toon + s->color_on + cas_active(s) + dls_active(s) + caslite_active(s) + s->hdr_on + s->ntsc + s->crt + s->deband_on;
 }
 
 static void log_settings(const struct fx_settings *s) {
     char line[400];
     int n;
-    if (!spatial_mode(s->scaling) && !effect_count(s)) {
-        wnc_log("effects", "all off: scaling=%s (plain blit)", scaling_name(s->scaling));
+    if (!spatial_mode(s->scaling) && !effect_count(s) && s->scale_filter != 3) {
+        wnc_log("effects", "all off: upscaler=%s, scale-filter=%d (plain blit)", scaling_name(s->scaling), s->scale_filter);
         return;
     }
-    n = snprintf(line, sizeof(line), "scaling=%s", scaling_name(s->scaling));
+    n = snprintf(line, sizeof(line), "scaling=%s, scale-filter=%d", scaling_name(s->scaling), s->scale_filter);
     if (spatial_mode(s->scaling)) n += snprintf(line + n, sizeof(line) - n, " %d%%", s->sharp_pct);
     if (cas_active(s)) n += snprintf(line + n, sizeof(line) - n, ", CAS on %d%%", s->cas_pct);
-    else n += snprintf(line + n, sizeof(line) - n, ", CAS off");
+    if (dls_active(s)) n += snprintf(line + n, sizeof(line) - n, ", DLS on %d%%", s->dls_pct);
+    if (caslite_active(s)) n += snprintf(line + n, sizeof(line) - n, ", CASLite on %d%%", s->caslite_pct);
+    if (!cas_active(s) && !dls_active(s) && !caslite_active(s)) n += snprintf(line + n, sizeof(line) - n, ", CAS off");
     n += snprintf(line + n, sizeof(line) - n, ", Look=\"%s\"", s->look);
     if (s->color_on)
         n += snprintf(line + n, sizeof(line) - n, ", colour b=%+.0f c=%+.0f g=%.2f s=%.0f%%",
@@ -149,20 +177,23 @@ int vkp_effects_sync(void) {
 
 int vkp_effects_active(void) {
     vkp_effects_sync();
-    return spatial_mode(g_cur.scaling) || effect_count(&g_cur) > 0;
+    return spatial_mode(g_cur.scaling) || effect_count(&g_cur) > 0 || g_cur.scale_filter == 3;
 }
 
 VkFilter vkp_effects_blit_filter(void) {
     vkp_effects_sync();
-    return g_cur.scaling == 2 ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    return g_cur.scale_filter == 1 ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
 }
 
 /* ------------------------------------------------------------------ push constants
  * Byte-identical to VulkanRendererContext.h: vec4 ndc first (upscale.vert), the rest fragment-only. */
+struct pc_anr   { float resolution[2]; float renderScale, sharpness, quality, mode; };
 struct pc_sgsr  { float ndc[4]; float vp[4]; float edge; };        /* also NIS: vp + sharpness */
 struct pc_easu  { float ndc[4]; uint32_t con0[4], con1[4], con2[4], con3[4]; float outW, outH; };
 struct pc_rcas  { float ndc[4]; uint32_t con[4]; float outW, outH; };
 struct pc_res   { float ndc[4]; float res[2]; float extra; float pad; }; /* fxaa/toon/hdr/crt (res), cas (sharpness), ntsc (frameCount), deband (strength) */
+/* DLS/CASLite shader has no NDC prefix: vec2 resolution + strength + p1 + p2 + mode (24 bytes). */
+struct pc_dls_caslite { float resolution[2]; float strength; float p1; float p2; float mode; };
 struct pc_color { float ndc[4]; float b, c, g, s; };
 #define PC_MAX_SIZE sizeof(struct pc_easu) /* 88 bytes, the largest */
 
@@ -199,7 +230,7 @@ static VkDescriptorSetLayout g_dsl;
 static VkPipelineLayout g_pl;
 static VkDescriptorPool g_dpool;
 static VkSampler g_sampler;  /* linear, clamp-to-edge: what the X11 chain samples its targets with */
-enum { P_SGSR, P_SGSR_HQ, P_NIS, P_EASU, P_RCAS, P_CAS, P_COLOR, P_FXAA, P_TOON, P_HDR, P_NTSC, P_CRT, P_DEBAND, P_COUNT };
+enum { P_SGSR, P_SGSR_HQ, P_NIS, P_EASU, P_RCAS, P_CAS, P_COLOR, P_FXAA, P_TOON, P_HDR, P_NTSC, P_CRT, P_DEBAND, P_ANR, P_DLS, P_CASLITE, P_COUNT };
 static VkPipeline g_pipe[P_COUNT];
 static struct fx_target g_t[2], g_mid; /* ping-pong pair + the EASU output (FSR only) */
 /* The scene image belongs to vk_present; only its view + descriptor live here. */
@@ -446,9 +477,18 @@ static int objects_ensure(void) {
     MK(P_CRT, crt_code, "crt");
     MK(P_DEBAND, deband_code, "deband");
 #undef MK
+    /* DLS/CASLite use a compact fragment push-constant block (resolution first).
+     * They must not use upscale_vert, whose first 16 bytes are NDC coordinates. */
+    VkShaderModule quad = shader(quad_vert, sizeof(quad_vert));
+    if (!quad) { g_vk.DestroyShaderModule(g_dev, vert, NULL); goto fail; }
+    g_pipe[P_DLS] = post_pipeline(quad, effect_dls_caslite_frag, sizeof(effect_dls_caslite_frag), "dls");
+    g_pipe[P_CASLITE] = post_pipeline(quad, effect_dls_caslite_frag, sizeof(effect_dls_caslite_frag), "caslite");
+    g_pipe[P_ANR] = post_pipeline(quad, anr_spatial_frag, sizeof(anr_spatial_frag), "anr_spatial");
+    g_vk.DestroyShaderModule(g_dev, quad, NULL);
+    if (!g_pipe[P_DLS] || !g_pipe[P_CASLITE] || !g_pipe[P_ANR]) { g_vk.DestroyShaderModule(g_dev, vert, NULL); goto fail; }
     g_vk.DestroyShaderModule(g_dev, vert, NULL);
     g_ready = 1;
-    wnc_log("effects", "chain ready: 13 passes (SGSR, SGSR HQ, NIS, FSR EASU+RCAS, CAS, colour, FXAA, Toon, HDR, NTSC, CRT, deband) on %s", vkp_gpu_name());
+    wnc_log("effects", "chain ready: 16 passes (ANR Spatial, SGSR, SGSR HQ, NIS, FSR EASU+RCAS, CAS, DLS, CASLite, colour, FXAA, Toon, HDR, NTSC, CRT, deband) on %s", vkp_gpu_name());
     return 0;
 fail:
     objects_destroy();
@@ -508,14 +548,19 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
      * renderer's "render below display" gate); Sharpen (RCAS) runs at any size. */
     const int upscaling = cw > scene_w || ch > scene_h;
     int spatial = 0;
-    if (spatial_mode(s->scaling) && (s->scaling == 6 || upscaling)) spatial = s->scaling;
+    if (spatial_mode(s->scaling) && (s->scaling == 6 || s->scaling == 9 || upscaling)) spatial = s->scaling;
+    /* FSR is the reconstruction stage, not a reason to disable user-selected
+     * post effects. Sharpening remains a single user-selected mode (CAS, DLS or
+     * CASLite), and it runs after EASU+RCAS on the reconstructed image. FXAA is
+     * still opt-in and is never inserted automatically. */
     const int nfx = effect_count(s);
     const int resize = cw != scene_w || ch != scene_h;
+    const int cubic_resize = s->scale_filter == 3 && resize && !spatial;
     /* Passes that write the ping-pong pair: the scaling/resize stage (if any) + the effects.
      * Two targets are needed once any pass reads what an earlier one wrote. */
     const int npasses = ((spatial || resize) ? 1 : 0) + nfx;
 
-    if ((spatial || nfx) && objects_ensure() == 0 && scene_ensure(scene, scene_w, scene_h) == 0 &&
+    if ((spatial || nfx || cubic_resize) && objects_ensure() == 0 && scene_ensure(scene, scene_w, scene_h) == 0 &&
         target_ensure(&g_t[0], cw, ch, "chain") == 0 && (npasses < 2 || target_ensure(&g_t[1], cw, ch, "chain") == 0) &&
         (!(spatial == 4 || spatial == 5) || target_ensure(&g_mid, cw, ch, "EASU") == 0)) {
         /* `cur` = the image the next pass samples; `cur_ds` its descriptor. Every pass writes the
@@ -531,7 +576,15 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
                     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
                     VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
             struct fx_target *dst = FREE_TARGET();
-            if (spatial == 3 || spatial == 8 || spatial == 7) {
+            if (spatial == 9) {
+                struct pc_anr pc = {0};
+                pc.resolution[0] = (float)cw;
+                pc.resolution[1] = (float)ch;
+                pc.renderScale = 1.0f;
+                pc.sharpness = sharp01;
+                pc.quality = (float)s->anr_quality;
+                pass(cmd, g_pipe[P_ANR], dst, g_scene.ds, &pc, sizeof(pc));
+            } else if (spatial == 3 || spatial == 8 || spatial == 7) {
                 struct pc_sgsr pc = {0};
                 SET_NDC(pc);
                 pc.vp[0] = 1.0f / (float)scene_w; pc.vp[1] = 1.0f / (float)scene_h;
@@ -547,7 +600,7 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
                 rcas_con(&pc, sharp01);
                 pc.outW = (float)scene_w; pc.outH = (float)scene_h;
                 pass(cmd, g_pipe[P_RCAS], dst, g_scene.ds, &pc, sizeof(pc));
-            } else { /* FSR (4) / FSR Fit (5): EASU scene -> mid, RCAS mid -> dst, both at chain res.
+            } else { /* FSR (4) / FSR Fit (5): EASU -> RCAS at chain res.
                       * Fill vs fit is the Fullscreen Mode's business here (the mapping), so both
                       * run the same EASU+RCAS pair. */
                 struct pc_easu e = {0};
@@ -557,27 +610,41 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
                 e.outW = (float)cw; e.outH = (float)ch;
                 pass(cmd, g_pipe[P_EASU], &g_mid, g_scene.ds, &e, sizeof(e));
                 SET_NDC(r);
-                rcas_con(&r, sharp01);
+                /* Keep RCAS conservative; aggressive values amplify EASU ringing on low-res sources. */
+                rcas_con(&r, clampf(sharp01, 0.0f, 0.12f));
                 r.outW = (float)cw; r.outH = (float)ch;
                 pass(cmd, g_pipe[P_RCAS], dst, g_mid.ds, &r, sizeof(r));
             }
             cur = dst; cur_ds = dst->ds;
         } else if (resize) {
-            /* No spatial pass: a plain filtered resize to the chain resolution first (Linear or
-             * Nearest per the scaling mode), so the effects run at output resolution like X11. */
             struct fx_target *dst = FREE_TARGET();
-            barrier(cmd, scene, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
-                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
-            barrier(cmd, dst->img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
-            VkImageBlit bl = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffsets = {{0, 0, 0}, {scene_w, scene_h, 1}},
-                              .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstOffsets = {{0, 0, 0}, {cw, ch, 1}}};
-            g_vk.CmdBlitImage(cmd, scene, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                              1, &bl, vkp_effects_blit_filter());
-            barrier(cmd, dst->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
-                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+            if (cubic_resize) {
+                /* Neutral Catmull-Rom 4x4 reconstruction, shared with ANR quality profile 1. */
+                barrier(cmd, scene, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+                        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+                struct pc_anr pc = {0};
+                pc.resolution[0] = (float)scene_w;
+                pc.resolution[1] = (float)scene_h;
+                pc.renderScale = 1.0f;
+                pc.sharpness = 0.0f;
+                pc.quality = 1.0f;
+                pass(cmd, g_pipe[P_ANR], dst, g_scene.ds, &pc, sizeof(pc));
+            } else {
+                /* Nearest and linear use Vulkan's transfer blit. */
+                barrier(cmd, scene, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+                barrier(cmd, dst->img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                        VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+                VkImageBlit bl = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffsets = {{0, 0, 0}, {scene_w, scene_h, 1}},
+                                  .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstOffsets = {{0, 0, 0}, {cw, ch, 1}}};
+                g_vk.CmdBlitImage(cmd, scene, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                  1, &bl, vkp_effects_blit_filter());
+                barrier(cmd, dst->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+                        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+            }
             cur = dst; cur_ds = dst->ds;
         } else {
             /* Scene already at output size: the first effect samples it directly. */
@@ -590,12 +657,14 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
         /* ---- stage 2: the effects, in the X11 renderer's locked order
          *      FXAA -> Toon -> Colour -> CAS -> HDR -> NTSC -> CRT -> Debanding (terminal dither).
          * Each writes the free ping-pong target; the one just read becomes free. */
-        enum { FX_FXAA, FX_TOON, FX_COLOR, FX_CAS, FX_HDR, FX_NTSC, FX_CRT, FX_DEBAND };
-        int order[8], n = 0;
+        enum { FX_FXAA, FX_TOON, FX_COLOR, FX_CAS, FX_DLS, FX_CASLITE, FX_HDR, FX_NTSC, FX_CRT, FX_DEBAND };
+        int order[10], n = 0;
         if (s->fxaa) order[n++] = FX_FXAA;
         if (s->toon) order[n++] = FX_TOON;
         if (s->color_on) order[n++] = FX_COLOR;
         if (cas_active(s)) order[n++] = FX_CAS;
+        if (dls_active(s)) order[n++] = FX_DLS;
+        if (caslite_active(s)) order[n++] = FX_CASLITE;
         if (s->hdr_on) order[n++] = FX_HDR;
         if (s->ntsc) order[n++] = FX_NTSC;
         if (s->crt) order[n++] = FX_CRT;
@@ -616,6 +685,18 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
                 break;
             }
             case FX_CAS: pr.extra = (float)s->cas_pct / 100.0f; pass(cmd, g_pipe[P_CAS], dst, cur_ds, &pr, sizeof(pr)); break;
+            case FX_DLS: {
+                /* Use the source-pixel footprint, not one output texel after upscaling. */
+                struct pc_dls_caslite pc = {{(float)scene_w, (float)scene_h}, (float)s->dls_pct / 100.0f, 0.0f, 0.0f, 1.0f};
+                pass(cmd, g_pipe[P_DLS], dst, cur_ds, &pc, sizeof(pc));
+                break;
+            }
+            case FX_CASLITE: {
+                /* Match DLS: filter at the original scene-pixel footprint. */
+                struct pc_dls_caslite pc = {{(float)scene_w, (float)scene_h}, (float)s->caslite_pct / 100.0f, 0.0f, 0.0f, 2.0f};
+                pass(cmd, g_pipe[P_CASLITE], dst, cur_ds, &pc, sizeof(pc));
+                break;
+            }
             case FX_HDR: pass(cmd, g_pipe[P_HDR], dst, cur_ds, &pr, sizeof(pr)); break;
             case FX_NTSC:
                 /* cos/sin(chromaPhase*0.5) has period 4 in the counter: mod 4 keeps the shimmer exact. */

@@ -236,21 +236,130 @@ internal fun ScreenEffectsPaneContent(
                     }
                 }
 
+                Column(verticalArrangement = Arrangement.spacedBy((8f * paneScale).dp)) {
+                    PaneSectionLabel("AMD FSR 1 (EASU + RCAS)")
+                    NavBooleanRow(
+                        title = "FSR upscaling",
+                        checked = state.fsrEnabled,
+                        onCheckedChange = listener::onFSREnabledChanged,
+                    )
+                    AnimatedVisibility(
+                        visible = state.fsrEnabled,
+                        enter = expandVertically(
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                            expandFrom = Alignment.Top,
+                        ) + fadeIn(animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)),
+                        exit = shrinkVertically(
+                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                            shrinkTowards = Alignment.Top,
+                        ) + fadeOut(animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy((8f * paneScale).dp)) {
+                            NavSliderRow(
+                                label = "Render scale",
+                                valueText = "${state.fsrRenderScale}%",
+                                value = state.fsrRenderScale.toFloat(),
+                                valueRange = 25f..600f,
+                                steps = 574,
+                                onValueChange = { listener.onFSRRenderScaleChanged(it.roundToInt().coerceIn(25, 600)) },
+                            )
+                            NavSliderRow(
+                                label = "RCAS sharpness",
+                                valueText = "${state.fsrSharpness}%",
+                                value = state.fsrSharpness.toFloat(),
+                                valueRange = 0f..100f,
+                                steps = 99,
+                                onValueChange = { listener.onFSRSharpnessChanged(it.roundToInt().coerceIn(0, 100)) },
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy((8f * paneScale).dp)) {
+                    PaneSectionLabel("WinNative ANR")
+                    NavBooleanRow(
+                        title = "WinNative ANR Spatial Reconstruction",
+                        checked = state.anrEnabled,
+                        onCheckedChange = listener::onANREnabledChanged,
+                    )
+                    AnimatedVisibility(
+                        visible = state.anrEnabled,
+                        enter = expandVertically(
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                            expandFrom = Alignment.Top,
+                        ) + fadeIn(animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)),
+                        exit = shrinkVertically(
+                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                            shrinkTowards = Alignment.Top,
+                        ) + fadeOut(animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy((8f * paneScale).dp)) {
+                            NavSliderRow(
+                                label = "Render scale",
+                                valueText = "${state.anrRenderScale}%",
+                                value = state.anrRenderScale.toFloat(),
+                                valueRange = 25f..600f,
+                                steps = 574,
+                                onValueChange = { listener.onANRRenderScaleChanged(it.roundToInt().coerceIn(25, 600)) },
+                            )
+                            NavSliderRow(
+                                label = "Edge sharpness",
+                                valueText = "${state.anrSharpness}%",
+                                value = state.anrSharpness.toFloat(),
+                                valueRange = 0f..300f,
+                                steps = 299,
+                                onValueChange = { listener.onANRSharpnessChanged(it.roundToInt().coerceIn(0, 300)) },
+                            )
+                            NavSliderRow(
+                                label = "Reconstruction filter",
+                                valueText = when (state.anrQuality) {
+                                    0 -> "Bilinear"
+                                    1 -> "Catmull–Rom"
+                                    2 -> "Lanczos2"
+                                    3 -> "Edge Adaptive"
+                                    4 -> "Edge Adaptive+"
+                                    5 -> "Detail Recovery+"
+                                    else -> "Fine Texture+"
+                                },
+                                value = state.anrQuality.toFloat(),
+                                valueRange = 0f..6f,
+                                steps = 5,
+                                onValueChange = { listener.onANRQualityChanged(it.roundToInt().coerceIn(0, 6)) },
+                            )
+                        }
+                    }
+                }
+
+
                 ThinDivider()
 
                 Column(verticalArrangement = Arrangement.spacedBy((8f * paneScale).dp)) {
                     PaneSectionLabel(stringResource(R.string.session_drawer_color_profile))
 
-                    val profiles =
-                        listOf(
-                            0 to stringResource(R.string.session_drawer_color_profile_disabled),
-                            1 to stringResource(R.string.session_drawer_color_profile_hdr),
-                            2 to stringResource(R.string.session_drawer_color_profile_natural),
-                            4 to stringResource(R.string.session_drawer_color_profile_toon),
-                            3 to stringResource(R.string.session_drawer_color_profile_crt),
-                            5 to stringResource(R.string.session_drawer_color_profile_ntsc),
-                            6 to stringResource(R.string.session_drawer_color_profile_ntsc2),
-                        )
+                    val profiles = listOf(
+                        0 to "Disabled",
+                        1 to "DLS",
+                        2 to "CRT",
+                        3 to "HDR",
+                        4 to "Natural",
+                        5 to "Vibrance",
+                        6 to "Curves",
+                        7 to "CASLite",
+                        8 to "Technicolor",
+                        9 to "Levels",
+                        10 to "Game Clarity",
+                        11 to "Cinematic",
+                        12 to "Vivid",
+                        13 to "Competitive",
+                        14 to "Adaptive Sharpen",
+                        15 to "Filmic",
+                        16 to "Arcade",
+                        17 to "Retro CRT",
+                        18 to "Upscale Sharp",
+                        19 to "Pixel Clean",
+                        20 to "Anime Edge",
+                        21 to "Color Boost",
+                    )
 
                     ChipFlow {
                         profiles.forEach { (id, label) ->
@@ -300,6 +409,28 @@ internal fun ScreenEffectsPaneContent(
                         )
                     }
 
+                    NavBooleanRow(
+                        title = "DLS (Dynamic Luma Sharpening)",
+                        checked = state.dlsEnabled,
+                        onCheckedChange = listener::onDLSEnabledChanged,
+                    )
+                    if (state.dlsEnabled) {
+                        NavSliderRow(label = stringResource(R.string.session_drawer_strength),
+                            valueText = "${state.dlsStrength}%", value = state.dlsStrength.toFloat(),
+                            valueRange = 0f..100f, steps = 99,
+                            onValueChange = { listener.onDLSStrengthChanged(it.roundToInt().coerceIn(0, 100)) })
+                    }
+                    NavBooleanRow(
+                        title = "CASLite (Adaptive Sharpen)",
+                        checked = state.casLiteEnabled,
+                        onCheckedChange = listener::onCASLiteEnabledChanged,
+                    )
+                    if (state.casLiteEnabled) {
+                        NavSliderRow(label = stringResource(R.string.session_drawer_strength),
+                            valueText = "${state.casLiteStrength}%", value = state.casLiteStrength.toFloat(),
+                            valueRange = 0f..100f, steps = 99,
+                            onValueChange = { listener.onCASLiteStrengthChanged(it.roundToInt().coerceIn(0, 100)) })
+                    }
                     NavBooleanRow(
                         title = stringResource(R.string.session_drawer_scanlines),
                         checked = state.scanlinesEnabled,
@@ -458,6 +589,26 @@ internal fun ScreenEffectsPaneContent(
                         title = stringResource(R.string.session_drawer_scale_bicubic),
                         checked = state.scaleFilter == 3,
                         onCheckedChange = { on -> listener.onScaleFilterSelected(if (on) 3 else 0) },
+                    )
+                    NavBooleanRow(
+                        title = "Winlator 5.0 SGSR",
+                        checked = state.scaleFilter == 4,
+                        onCheckedChange = { on -> listener.onScaleFilterSelected(if (on) 4 else 0) },
+                    )
+                    NavBooleanRow(
+                        title = "Winlator 5.0 FSR",
+                        checked = state.scaleFilter == 5,
+                        onCheckedChange = { on -> listener.onScaleFilterSelected(if (on) 5 else 0) },
+                    )
+                    NavBooleanRow(
+                        title = "Winlator 5.0 Lanczos 2",
+                        checked = state.scaleFilter == 6,
+                        onCheckedChange = { on -> listener.onScaleFilterSelected(if (on) 6 else 0) },
+                    )
+                    NavBooleanRow(
+                        title = "Winlator 5.0 Color Boost",
+                        checked = state.scaleFilter == 7,
+                        onCheckedChange = { on -> listener.onScaleFilterSelected(if (on) 7 else 0) },
                     )
                 }
             }

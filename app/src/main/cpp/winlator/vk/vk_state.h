@@ -123,6 +123,10 @@ typedef enum VkEffectType {
     VK_EFFECT_NTSC2 = 11,
     VK_EFFECT_COLORBLIND = 12,
     VK_EFFECT_PIXELATE = 13,
+    VK_EFFECT_ANR_SPATIAL = 14,
+    VK_EFFECT_FSR = 15,
+    VK_EFFECT_DLS = 16,
+    VK_EFFECT_CASLITE = 17,
     VK_EFFECT_COUNT
 } VkEffectType;
 
@@ -183,8 +187,12 @@ typedef struct VkScene {
 
 typedef struct VkPipelineSet {
     VkDescriptorSetLayout sampler_set_layout;
-    VkPipelineLayout      window_layout;     // push constants: xform[6] + viewSize
+    VkPipelineLayout      window_layout;     // 72-byte transform/UV + scale-filter + source-space sharpen constants
     VkPipelineLayout      effect_layout;     // push constants: resolution + effect params
+    VkPipeline            fsr_easu_pipeline;
+    VkPipeline            fsr_rcas_pipeline;
+    VkPipeline            offscreen_fsr_easu_pipeline;
+    VkPipeline            offscreen_fsr_rcas_pipeline;
     VkPipeline            window_pipeline;
     VkPipeline            cursor_pipeline;
     VkPipeline            blit_pipeline;
@@ -489,6 +497,8 @@ typedef struct VkRenderer {
     VkSampler        shared_sampler_cubic;
     bool             ext_filter_cubic;
     int              scale_filter;
+    int              legacy_profile;
+    float            legacy_profile_strength;
 
     // Per-frame
     VkCommandPool    cmd_pool;

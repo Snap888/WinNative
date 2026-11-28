@@ -126,6 +126,8 @@ import com.winlator.cmod.runtime.display.renderer.effects.NTSCEffect;
 import com.winlator.cmod.runtime.display.renderer.effects.PixelateEffect;
 import com.winlator.cmod.runtime.display.renderer.effects.ScanlinesEffect;
 import com.winlator.cmod.runtime.display.renderer.effects.SGSRUpscaler;
+import com.winlator.cmod.runtime.display.renderer.effects.ANRSpatialUpscaler;
+import com.winlator.cmod.runtime.display.renderer.effects.FSRUpscaler;
 import com.winlator.cmod.runtime.display.renderer.effects.SharpenEffect;
 import com.winlator.cmod.runtime.display.renderer.effects.ToonEffect;
 import com.winlator.cmod.runtime.display.renderer.effects.VividEffect;
@@ -501,6 +503,14 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     private int frameGenMultiplier = 2;
     private int frameGenTargetRate = 0;
     private int frameGenFlowScale = 70;
+    /* PR #703 adaptation: reduce frame-generation workload only when Android reports
+     * sustained thermal pressure. The user's saved quality setting is never overwritten. */
+    private int frameGenThermalScalePercent = 100;
+    private int thermalCpuBudgetPercent = 100;
+    private int thermalNpuBudgetPercent = 100;
+    private android.os.PowerManager frameGenPowerManager;
+    private android.os.PowerManager.OnThermalStatusChangedListener frameGenThermalListener;
+    private com.winlator.cmod.runtime.display.performance.AdaptivePerformanceController adaptivePerformanceController;
     private String frameGenCachePath = null;
     private float frameGenRefreshRate = 0f;
     private boolean disFrameGenEnabled = false;
@@ -542,6 +552,13 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     private boolean sgsrRuntimeEnabled = false;
     private int sgsrUpscaleMode = 1;
     private int sgsrSharpness = 100;
+    private boolean anrEnabled = false;
+    private int anrRenderScale = 90;
+    private int anrSharpness = 75;
+    private int anrQuality = 4;
+    private boolean fsrEnabled = false;
+    private int fsrRenderScale = 67;
+    private int fsrSharpness = 25;
     private String sgsrBaseScreenSize = Container.DEFAULT_SCREEN_SIZE;
     private boolean vividEnabled = false;
     private int vividStrength = 100;
@@ -555,6 +572,10 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     private int tint = 0;
     private boolean sharpenEnabled = false;
     private int sharpenStrength = 50;
+    private boolean dlsEnabled = false;
+    private int dlsStrength = 50;
+    private boolean casLiteEnabled = false;
+    private int casLiteStrength = 50;
     private boolean scanlinesEnabled = false;
     private int scanlinesIntensity = 50;
     private boolean pixelateEnabled = false;
@@ -950,13 +971,20 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
 
         if (!frameGenEnabled || frameGenCachePath == null) {
             renderer.setFrameGenerationEnabled(false);
+            if (adaptivePerformanceController != null) {
+                android.view.Display display = getDisplayCompat();
+                float hz = display != null ? display.getRefreshRate() : 60f;
+                adaptivePerformanceController.setTargetFrameRate(hz,
+                        snapFrameGenEnabled ? frameGenMultiplier : 1);
+            }
             syncFrameGenerationHud();
             return;
         }
 
         renderer.setFrameGenerationShaders(frameGenCachePath);
         float refreshRate = applyFrameGenerationDisplayMode();
-        renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate, frameGenFlowScale);
+        if (adaptivePerformanceController != null) adaptivePerformanceController.setTargetFrameRate(refreshRate, frameGenMultiplier);
+        renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate, getThermalFrameGenFlowScale());
         frameGenRefreshRate = refreshRate;
         renderer.setFrameGenerationRefreshRate(refreshRate);
         renderer.setFrameGenerationEnabled(true);
@@ -966,10 +994,73 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
                 + " refreshRate=" + refreshRate);
     }
 
+    private int getThermalFrameGenFlowScale() {
+        return Math.max(25, Math.min(100, frameGenFlowScale * frameGenThermalScalePercent / 100));
+    }
+
+    private void updateFrameGenThermalPolicy(int status) {
+        com.winlator.cmod.runtime.display.performance.ThermalPerformancePolicy.Budget budget =
+                com.winlator.cmod.runtime.display.performance.ThermalPerformancePolicy.forStatus(status);
+        boolean gpuBudgetChanged = budget.gpuPercent != frameGenThermalScalePercent;
+        frameGenThermalScalePercent = budget.gpuPercent;
+        thermalCpuBudgetPercent = budget.cpuPercent;
+        thermalNpuBudgetPercent = budget.npuPercent;
+        if (adaptivePerformanceController != null) adaptivePerformanceController.setThermalStatus(status);
+        String message = "Thermal workload policy: status=" + status + " " + budget
+                + " frameGenFlow=" + getThermalFrameGenFlowScale() + "%";
+        Log.i("XServerDisplayActivity", message);
+        if (waylandMode) {
+            try { WaylandCompositor.nativeLogPerf(message); } catch (Throwable ignored) {}
+        }
+        if (!gpuBudgetChanged) return;
+        applyWaylandFrameGeneration();
+        if (!waylandMode && xServerView != null) {
+            VulkanRenderer renderer = xServerView.getRenderer();
+            if (renderer != null && (frameGenEnabled || snapFrameGenEnabled || disFrameGenEnabled)) {
+                renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate,
+                        getThermalFrameGenFlowScale());
+            }
+        }
+    }
+
+    private void startFrameGenThermalPolicy() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return;
+        frameGenPowerManager = getSystemService(android.os.PowerManager.class);
+        if (frameGenPowerManager == null) return;
+        frameGenThermalListener = status -> runOnUiThread(() -> updateFrameGenThermalPolicy(status));
+        try {
+            frameGenPowerManager.addThermalStatusListener(getMainExecutor(), frameGenThermalListener);
+            updateFrameGenThermalPolicy(frameGenPowerManager.getCurrentThermalStatus());
+        } catch (Throwable t) {
+            Log.w("XServerDisplayActivity", "Thermal frame-generation policy unavailable", t);
+            frameGenThermalListener = null;
+        }
+    }
+
+    private void stopFrameGenThermalPolicy() {
+        if (frameGenPowerManager != null && frameGenThermalListener != null
+                && android.os.Build.VERSION.SDK_INT >= 29) {
+            try { frameGenPowerManager.removeThermalStatusListener(frameGenThermalListener); }
+            catch (Throwable ignored) {}
+        }
+        frameGenThermalListener = null;
+        frameGenPowerManager = null;
+    }
+
     /* The Wayland compositor hosts the engines itself, so it is armed from the same fields the
      * X11 renderer is given; the setters are stores its thread picks up on its next frame. */
     private void applyWaylandFrameGeneration() {
         if (!waylandMode) return;
+        if (adaptivePerformanceController != null) {
+            float targetRefresh = frameGenRefreshRate;
+            if (targetRefresh <= 0f) {
+                android.view.Display display = getWindowManager().getDefaultDisplay();
+                targetRefresh = display != null ? display.getRefreshRate() : 60f;
+            }
+            int activeMultiplier = (snapFrameGenEnabled || frameGenEnabled || disFrameGenEnabled)
+                    ? frameGenMultiplier : 1;
+            adaptivePerformanceController.setTargetFrameRate(targetRefresh, activeMultiplier);
+        }
         WaylandCompositor.nativeSetSnapFrameCandidateReconstruction(snapFrameCandidateMode);
         WaylandCompositor.nativeSetSnapFrameAiMode(snapFrameAiMode);
         WaylandCompositor.nativeSetSnapFrameDebugFlow(disFrameGenDebugFlow);
@@ -978,18 +1069,18 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         if (snapFrameGenEnabled) {
             WaylandCompositor.nativeSetFrameGenEngine(WaylandCompositor.ENGINE_SNAPFRAME);
             WaylandCompositor.nativeSetEngineTuning(0, frameGenTargetRate);
-            WaylandCompositor.nativeSetFrameGenTuning(frameGenFlowScale / 100f, frameGenRefreshRate);
+            WaylandCompositor.nativeSetFrameGenTuning(getThermalFrameGenFlowScale() / 100f, frameGenRefreshRate);
             WaylandCompositor.nativeSetFrameGenArmed(true, frameGenMultiplier);
         } else if (frameGenEnabled && frameGenCachePath != null) {
             WaylandCompositor.nativeSetLsfgCachePath(frameGenCachePath);
             WaylandCompositor.nativeSetFrameGenEngine(WaylandCompositor.ENGINE_LSFG);
             WaylandCompositor.nativeSetEngineTuning(disFrameGenScale, frameGenTargetRate);
-            WaylandCompositor.nativeSetFrameGenTuning(frameGenFlowScale / 100f, frameGenRefreshRate);
+            WaylandCompositor.nativeSetFrameGenTuning(getThermalFrameGenFlowScale() / 100f, frameGenRefreshRate);
             WaylandCompositor.nativeSetFrameGenArmed(true, frameGenMultiplier);
         } else if (disFrameGenEnabled) {
             WaylandCompositor.nativeSetFrameGenEngine(WaylandCompositor.ENGINE_DIS);
             WaylandCompositor.nativeSetEngineTuning(disFrameGenScale, disFrameGenTargetFps);
-            WaylandCompositor.nativeSetFrameGenTuning(frameGenFlowScale / 100f, frameGenRefreshRate);
+            WaylandCompositor.nativeSetFrameGenTuning(getThermalFrameGenFlowScale() / 100f, frameGenRefreshRate);
             WaylandCompositor.nativeSetFrameGenArmed(true, frameGenMultiplier);
         } else {
             WaylandCompositor.nativeSetFrameGenArmed(false, frameGenMultiplier);
@@ -1294,7 +1385,13 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         renderer.setSnapFrameCandidateReconstruction(snapFrameCandidateMode);
         renderer.setSnapFrameAiMode(snapFrameAiMode);
         if (snapFrameGenEnabled) {
-            renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate, frameGenFlowScale);
+            if (adaptivePerformanceController != null) {
+                android.view.Display display = getDisplayCompat();
+                float hz = frameGenRefreshRate > 0f ? frameGenRefreshRate
+                        : (display != null ? display.getRefreshRate() : 60f);
+                adaptivePerformanceController.setTargetFrameRate(hz, frameGenMultiplier);
+            }
+            renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate, getThermalFrameGenFlowScale());
             renderer.setFrameGenerationRefreshRate(frameGenRefreshRate);
             Log.i("XServerDisplayActivity", "SnapFrame X11 requested multiplier=" + frameGenMultiplier
                     + " flowScale=" + frameGenFlowScale + " available="
@@ -1990,6 +2087,14 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     public void onCreate(Bundle savedInstanceState) {
         if (savedInstanceState != null) isPaused = savedInstanceState.getBoolean("isPaused", false);
         super.onCreate(savedInstanceState);
+        adaptivePerformanceController = new com.winlator.cmod.runtime.display.performance.AdaptivePerformanceController(this);
+        adaptivePerformanceController.start();
+        new Thread(() -> {
+            com.winlator.cmod.runtime.display.performance.Fsr4NpuCompatibility.Report fsr4Report =
+                    com.winlator.cmod.runtime.display.performance.Fsr4NpuCompatibility.inspect(getApplicationContext());
+            Log.i("XServerDisplayActivity", fsr4Report.toLogString());
+        }, "FSR4CompatibilityProbe").start();
+        startFrameGenThermalPolicy();
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
 
@@ -2672,8 +2777,21 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             screenSize = sanitizedScreenSize;
         }
         sgsrBaseScreenSize = screenSize;
+        anrEnabled = preferences.getBoolean("anr_enabled", false);
+        anrRenderScale = Math.max(25, Math.min(600, preferences.getInt("anr_render_scale", 90)));
+        anrSharpness = Math.max(0, Math.min(300, preferences.getInt("anr_sharpness", 75)));
+        anrQuality = Math.max(0, Math.min(6, preferences.getInt("anr_quality", 4)));
+        fsrEnabled = preferences.getBoolean("fsr_x11_enabled", false);
+        fsrRenderScale = Math.max(25, Math.min(600, preferences.getInt("fsr_render_scale", 67)));
+        fsrSharpness = Math.max(0, Math.min(100, preferences.getInt("fsr_sharpness", 25)));
+        if (fsrEnabled) { anrEnabled = false; sgsrEnabled = false; sgsrRuntimeEnabled = false; }
         String effectiveScreenSize =
                 SGSRResolutionUtils.applyRenderScale(screenSize, sgsrEnabled, sgsrUpscaleMode);
+        if (waylandMode && fsrEnabled) {
+            effectiveScreenSize = SGSRResolutionUtils.applyRenderScale(screenSize, fsrRenderScale / 100.0f);
+        } else if (waylandMode && anrEnabled) {
+            effectiveScreenSize = SGSRResolutionUtils.applyRenderScale(screenSize, anrRenderScale / 100.0f);
+        }
         if (!effectiveScreenSize.equals(screenSize)) {
             Log.i("XServerDisplayActivity", "SGSR render scale active: container='" + screenSize +
                     "' effective='" + effectiveScreenSize + "' mode=" + sgsrUpscaleMode);
@@ -3490,6 +3608,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     @Override
     public void onResume() {
         super.onResume();
+        if (adaptivePerformanceController != null) adaptivePerformanceController.start();
         steamInputForeground = true;
         com.winlator.cmod.feature.stores.steam.service.GameSessionState.setInGame(this, true);
         applyPreferredRefreshRate();
@@ -3566,6 +3685,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         steamInputForeground = false;
         refreshSteamControllerInput();
         super.onPause();
+        if (adaptivePerformanceController != null) adaptivePerformanceController.stop();
         stopSystemFrameGenPolling();
         stopWaylandRendererPolling();
         if (systemFrameGenMonitor != null) systemFrameGenMonitor.stop();
@@ -5242,6 +5362,8 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
 
     @Override
     protected void onDestroy() {
+        stopFrameGenThermalPolicy();
+        if (adaptivePerformanceController != null) { adaptivePerformanceController.close(); adaptivePerformanceController = null; }
         stopSnapFrameDiagnosticLog();
         activityDestroyed.set(true);
         detachWaylandSession();
@@ -5547,6 +5669,13 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
                 screenEffectsCardExpanded,
                 sgsrEnabled,
                 sgsrSharpness,
+                fsrEnabled,
+                fsrRenderScale,
+                fsrSharpness,
+                anrEnabled,
+                anrRenderScale,
+                anrSharpness,
+                anrQuality,
                 vividEnabled,
                 vividStrength,
                 colorProfile,
@@ -5559,6 +5688,10 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
                 tint,
                 sharpenEnabled,
                 sharpenStrength,
+                dlsEnabled,
+                dlsStrength,
+                casLiteEnabled,
+                casLiteStrength,
                 scanlinesEnabled,
                 scanlinesIntensity,
                 pixelateEnabled,
@@ -6140,6 +6273,78 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
                     }
 
                     @Override
+                    public void onFSREnabledChanged(boolean enabled) {
+                        fsrEnabled = enabled;
+                        if (enabled) {
+                            anrEnabled = false;
+                            sgsrEnabled = false;
+                            sgsrRuntimeEnabled = false;
+                            saveSGSRShortcutSettings();
+                            preferences.edit().putBoolean("anr_enabled", false).apply();
+                        }
+                        preferences.edit().putBoolean("fsr_x11_enabled", enabled).apply();
+                        applyScreenEffects();
+                        renderDrawerMenu();
+                    }
+
+                    @Override
+                    public void onFSRRenderScaleChanged(int scale) {
+                        fsrRenderScale = Math.max(25, Math.min(600, scale));
+                        preferences.edit().putInt("fsr_render_scale", fsrRenderScale).apply();
+                        applyScreenEffects();
+                        renderDrawerMenu();
+                    }
+
+                    @Override
+                    public void onFSRSharpnessChanged(int sharpness) {
+                        fsrSharpness = Math.max(0, Math.min(100, sharpness));
+                        preferences.edit().putInt("fsr_sharpness", fsrSharpness).apply();
+                        applyScreenEffects();
+                        renderDrawerMenu();
+                    }
+
+                    @Override
+                    public void onANREnabledChanged(boolean enabled) {
+                        anrEnabled = enabled;
+                        if (enabled && fsrEnabled) {
+                            fsrEnabled = false;
+                            preferences.edit().putBoolean("fsr_x11_enabled", false).apply();
+                        }
+                        if (enabled && sgsrEnabled) {
+                            sgsrEnabled = false;
+                            sgsrRuntimeEnabled = false;
+                            saveSGSRShortcutSettings();
+                        }
+                        preferences.edit().putBoolean("anr_enabled", enabled).apply();
+                        applyScreenEffects();
+                        renderDrawerMenu();
+                    }
+
+                    @Override
+                    public void onANRRenderScaleChanged(int scale) {
+                        anrRenderScale = Math.max(25, Math.min(600, scale));
+                        preferences.edit().putInt("anr_render_scale", anrRenderScale).apply();
+                        applyScreenEffects();
+                        renderDrawerMenu();
+                    }
+
+                    @Override
+                    public void onANRSharpnessChanged(int sharpness) {
+                        anrSharpness = Math.max(0, Math.min(300, sharpness));
+                        preferences.edit().putInt("anr_sharpness", anrSharpness).apply();
+                        applyScreenEffects();
+                        renderDrawerMenu();
+                    }
+
+                    @Override
+                    public void onANRQualityChanged(int quality) {
+                        anrQuality = Math.max(0, Math.min(6, quality));
+                        preferences.edit().putInt("anr_quality", anrQuality).apply();
+                        applyScreenEffects();
+                        renderDrawerMenu();
+                    }
+
+                    @Override
                     public void onVividEnabledChanged(boolean enabled) {
                         vividEnabled = enabled;
                         saveScreenEffectsSettings();
@@ -6235,6 +6440,10 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
                         renderDrawerMenu();
                     }
 
+                    @Override public void onDLSEnabledChanged(boolean enabled) { dlsEnabled=enabled; saveScreenEffectsSettings(); applyScreenEffects(); renderDrawerMenu(); }
+                    @Override public void onDLSStrengthChanged(int value) { dlsStrength=Math.max(0,Math.min(100,value)); saveScreenEffectsSettings(); applyScreenEffects(); renderDrawerMenu(); }
+                    @Override public void onCASLiteEnabledChanged(boolean enabled) { casLiteEnabled=enabled; saveScreenEffectsSettings(); applyScreenEffects(); renderDrawerMenu(); }
+                    @Override public void onCASLiteStrengthChanged(int value) { casLiteStrength=Math.max(0,Math.min(100,value)); saveScreenEffectsSettings(); applyScreenEffects(); renderDrawerMenu(); }
                     @Override
                     public void onScanlinesEnabledChanged(boolean enabled) {
                         scanlinesEnabled = enabled;
@@ -6937,13 +7146,49 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     }
 
     private void applyScreenEffects() {
+        // Wayland has its own Vulkan post chain; mode 9 runs the same ANR Spatial shader.
+        if (waylandMode) {
+            try {
+                int selectedUpscaler = anrEnabled ? 9 : (fsrEnabled ? 4 : (sgsrEnabled ? 3 : 0));
+                WaylandCompositor.nativeSetUpscaler(selectedUpscaler);
+                WaylandCompositor.nativeSetUpscaleSharpness(fsrEnabled ? fsrSharpness : (anrEnabled ? anrSharpness : sgsrSharpness));
+                WaylandCompositor.nativeSetANRQuality(anrQuality);
+                WaylandCompositor.nativeSetScaleFilter(scaleFilter);
+                WaylandCompositor.nativeSetDLS(dlsEnabled, dlsStrength);
+                WaylandCompositor.nativeSetCASLite(casLiteEnabled, casLiteStrength);
+            } catch (Throwable t) {
+                Log.w("XServerDisplayActivity", "Failed to apply Wayland ANR settings", t);
+            }
+            return;
+        }
         VulkanRenderer renderer = xServerView != null ? xServerView.getRenderer() : null;
         if (renderer == null) return;
         EffectComposer composer = renderer.getEffectComposer();
         if (composer == null) return;
 
+        FSRUpscaler fsr = composer.getEffect(FSRUpscaler.class);
+        if (fsrEnabled && !anrEnabled && !sgsrRuntimeEnabled) {
+            if (fsr == null) fsr = new FSRUpscaler();
+            fsr.setRenderScale(fsrRenderScale / 100.0f);
+            fsr.setSharpness(fsrSharpness / 100.0f);
+            composer.addEffectFirst(fsr);
+        } else if (fsr != null) {
+            composer.removeEffect(fsr);
+        }
+
+        ANRSpatialUpscaler anr = composer.getEffect(ANRSpatialUpscaler.class);
+        if (anrEnabled) {
+            if (anr == null) anr = new ANRSpatialUpscaler();
+            anr.setRenderScale(anrRenderScale / 100.0f);
+            anr.setSharpness(anrSharpness / 100.0f);
+            anr.setQuality(anrQuality);
+            composer.addEffectFirst(anr);
+        } else if (anr != null) {
+            composer.removeEffect(anr);
+        }
+
         SGSRUpscaler sgsr = composer.getEffect(SGSRUpscaler.class);
-        if (sgsrRuntimeEnabled) {
+        if (sgsrRuntimeEnabled && !anrEnabled) {
             if (sgsr == null) {
                 sgsr = new SGSRUpscaler();
             }
@@ -6961,6 +7206,8 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         composer.removeEffect(composer.getEffect(ColorGradeEffect.class));
         composer.removeEffect(composer.getEffect(PixelateEffect.class));
         composer.removeEffect(composer.getEffect(SharpenEffect.class));
+        composer.removeEffect(composer.getEffect(com.winlator.cmod.runtime.display.renderer.effects.DLSEffect.class));
+        composer.removeEffect(composer.getEffect(com.winlator.cmod.runtime.display.renderer.effects.CASLiteEffect.class));
         composer.removeEffect(composer.getEffect(HDREffect.class));
         composer.removeEffect(composer.getEffect(NaturalEffect.class));
         composer.removeEffect(composer.getEffect(CRTEffect.class));
@@ -6994,15 +7241,17 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             sharpen.setStrength(sharpenStrength / 100.0f);
             composer.addEffect(sharpen);
         }
-
-        switch (colorProfile) {
-            case 1: composer.addEffect(new HDREffect()); break;
-            case 2: composer.addEffect(new NaturalEffect()); break;
-            case 3: composer.addEffect(new CRTEffect()); break;
-            case 4: composer.addEffect(new ToonEffect()); break;
-            case 5: composer.addEffect(new NTSCEffect()); break;
-            case 6: composer.addEffect(new NTSC2Effect()); break;
+        if (dlsEnabled) {
+            com.winlator.cmod.runtime.display.renderer.effects.DLSEffect fx = new com.winlator.cmod.runtime.display.renderer.effects.DLSEffect();
+            fx.setStrength(dlsStrength / 100.0f); composer.addEffect(fx);
         }
+        if (casLiteEnabled) {
+            com.winlator.cmod.runtime.display.renderer.effects.CASLiteEffect fx = new com.winlator.cmod.runtime.display.renderer.effects.CASLiteEffect();
+            fx.setStrength(casLiteStrength / 100.0f); composer.addEffect(fx);
+        }
+
+        // Winlator 5.0 profiles are evaluated per drawable from its original texture.
+        renderer.setLegacyProfile(colorProfile, 0.5f);
 
         if (vividEnabled) {
             VividEffect vivid = new VividEffect();
@@ -7059,6 +7308,8 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         tint = 0;
         sharpenEnabled = false;
         sharpenStrength = 50;
+        dlsEnabled = false; dlsStrength = 50;
+        casLiteEnabled = false; casLiteStrength = 50;
         scanlinesEnabled = false;
         scanlinesIntensity = 50;
         pixelateEnabled = false;
@@ -7076,7 +7327,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             JSONObject o = new JSONObject(json);
             vividEnabled = o.optBoolean("vividEnabled", false);
             vividStrength = Math.max(0, Math.min(100, o.optInt("vividStrength", 100)));
-            colorProfile = o.optInt("colorProfile", 0);
+            colorProfile = Math.max(0, Math.min(21, o.optInt("colorProfile", 0)));
             brightness = Math.max(-100, Math.min(100, o.optInt("brightness", 0)));
             contrast = Math.max(-100, Math.min(100, o.optInt("contrast", 0)));
             gammaPercent = Math.max(50, Math.min(250, o.optInt("gammaPercent", 100)));
@@ -7086,6 +7337,10 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             tint = Math.max(-100, Math.min(100, o.optInt("tint", 0)));
             sharpenEnabled = o.optBoolean("sharpenEnabled", false);
             sharpenStrength = Math.max(0, Math.min(100, o.optInt("sharpenStrength", 50)));
+            dlsEnabled = o.optBoolean("dlsEnabled", false);
+            dlsStrength = Math.max(0, Math.min(100, o.optInt("dlsStrength", 50)));
+            casLiteEnabled = o.optBoolean("casLiteEnabled", false);
+            casLiteStrength = Math.max(0, Math.min(100, o.optInt("casLiteStrength", 50)));
             scanlinesEnabled = o.optBoolean("scanlinesEnabled", false);
             scanlinesIntensity = Math.max(0, Math.min(100, o.optInt("scanlinesIntensity", 50)));
             pixelateEnabled = o.optBoolean("pixelateEnabled", false);
@@ -7112,6 +7367,8 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             o.put("tint", tint);
             o.put("sharpenEnabled", sharpenEnabled);
             o.put("sharpenStrength", sharpenStrength);
+            o.put("dlsEnabled", dlsEnabled); o.put("dlsStrength", dlsStrength);
+            o.put("casLiteEnabled", casLiteEnabled); o.put("casLiteStrength", casLiteStrength);
             o.put("scanlinesEnabled", scanlinesEnabled);
             o.put("scanlinesIntensity", scanlinesIntensity);
             o.put("pixelateEnabled", pixelateEnabled);

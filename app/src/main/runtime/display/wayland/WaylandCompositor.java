@@ -207,9 +207,13 @@ public final class WaylandCompositor {
     /** Flow viewer: 0=Motion, 1=Confidence, 2=Consistency. */
     public static native void nativeSetSnapFrameDebugMode(int mode);
 
-    public static native void nativeSetUpscaler(int mode);
+    public static native void nativeSetUpscaler(int mode); // mode 9 = shared ANR Spatial shader
+    public static native void nativeSetScaleFilter(int mode); // 0=default, 1=nearest, 2=linear, 3=Catmull-Rom
     public static native void nativeSetUpscaleSharpness(int sharpness);
+    public static native void nativeSetANRQuality(int quality);
     public static native void nativeSetCas(boolean enabled, int sharpness);
+    public static native void nativeSetDLS(boolean enabled, int strength);
+    public static native void nativeSetCASLite(boolean enabled, int strength);
     public static native void nativeSetHdr(boolean enabled);
     public static native void nativeSetDeband(boolean enabled, int strength);
     public static native void nativeSetScreenEffects(float brightness, float contrast, float gamma, float saturation,

@@ -355,7 +355,8 @@ static void write_descriptor_set(VkRenderer* r, VkDescriptorSet set, VkImageView
 static VkSampler active_shared_sampler(VkRenderer* r) {
     switch (r->scale_filter) {
         case 1:  return r->shared_sampler_nearest;
-        case 3:  return r->ext_filter_cubic ? r->shared_sampler_cubic : r->shared_sampler;
+        /* Mode 3 is reconstructed in window.frag with software Catmull-Rom. */
+        case 3:  return r->shared_sampler;
         default: return r->shared_sampler;
     }
 }

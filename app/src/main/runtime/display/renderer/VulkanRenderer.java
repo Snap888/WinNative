@@ -310,6 +310,8 @@ public class VulkanRenderer
                 if (requestedScaleFilter != SCALE_FILTER_OFF) {
                     nativeSetScaleFilter(nativeHandle, requestedScaleFilter);
                 }
+                nativeSetLegacyProfile(nativeHandle, requestedLegacyProfile,
+                        requestedLegacyProfileStrength);
                 if (frameGenerationShaderCache != null) {
                     nativeSetFrameGenerationShaders(nativeHandle, frameGenerationShaderCache);
                 }
@@ -1169,13 +1171,31 @@ public class VulkanRenderer
     public static final int SCALE_FILTER_NEAREST = 1;
     public static final int SCALE_FILTER_LINEAR  = 2;
     public static final int SCALE_FILTER_BICUBIC = 3;
+    public static final int SCALE_FILTER_WIN5_SGSR = 4;
+    public static final int SCALE_FILTER_WIN5_FSR1 = 5;
+    public static final int SCALE_FILTER_WIN5_LANCZOS2 = 6;
+    public static final int SCALE_FILTER_WIN5_COLOR_BOOST = 7;
 
     private int requestedScaleFilter = SCALE_FILTER_OFF;
+    // Winlator 5.0 profile is cached until the native Vulkan renderer is created.
+    private int requestedLegacyProfile = 0;
+    private float requestedLegacyProfileStrength = 0.5f;
+
 
     public void setScaleFilter(int mode) {
         requestedScaleFilter = mode;
         if (nativeHandle != 0) {
             nativeSetScaleFilter(nativeHandle, mode);
+            if (xServerView != null) xServerView.requestRender();
+        }
+    }
+
+    public void setLegacyProfile(int profile, float strength) {
+        requestedLegacyProfile = Math.max(0, Math.min(21, profile));
+        requestedLegacyProfileStrength = Math.max(0.0f, Math.min(1.0f, strength));
+        if (nativeHandle != 0) {
+            nativeSetLegacyProfile(nativeHandle, requestedLegacyProfile,
+                    requestedLegacyProfileStrength);
             if (xServerView != null) xServerView.requestRender();
         }
     }
@@ -1208,6 +1228,7 @@ public class VulkanRenderer
     private static native void nativeSetFpsLimit(long handle, int fps);
     private static native void nativeSetPresentMode(long handle, int mode);
     private static native void nativeSetScaleFilter(long handle, int mode);
+    private static native void nativeSetLegacyProfile(long handle, int profile, float strength);
     private static native void nativeSetFrameGenerationEnabled(long handle, boolean enabled);
     private static native boolean nativeIsFrameGenerationSupported(long handle);
     private static native void nativeSetFrameGenerationShaders(long handle, String cachePath);

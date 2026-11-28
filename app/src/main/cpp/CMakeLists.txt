@@ -3,6 +3,11 @@ cmake_minimum_required(VERSION 3.22.1)
 project(Winlator)
 include(CTest)
 
+# Shared QNN provider probe used by the X11 and Wayland Java control plane.
+add_library(fsr4qnn SHARED performance/fsr4_qnn_probe.c)
+target_compile_options(fsr4qnn PRIVATE -Wall -Wextra -fvisibility=hidden)
+target_link_libraries(fsr4qnn log dl)
+
 include(FetchContent)
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2 -Wno-unused-function -Wimplicit-function-declaration")
@@ -101,10 +106,12 @@ set(SHADER_LIST
     "effect_coloradj:frag:effect_coloradj_frag"
     "effect_colorgrade:frag:effect_colorgrade_frag"
     "effect_sharpen:frag:effect_sharpen_frag"
+    "effect_dls_caslite:frag:effect_dls_caslite_frag"
     "effect_scanlines:frag:effect_scanlines_frag"
     "effect_colorblind:frag:effect_colorblind_frag"
     "effect_pixelate:frag:effect_pixelate_frag"
     "sgsr1:frag:sgsr1_frag"
+    "anr_spatial:frag:anr_spatial_frag"
 )
 
 set(SHADER_HEADERS "")
@@ -197,6 +204,8 @@ target_compile_features(winlator PRIVATE cxx_std_17)
 target_link_libraries(winlator
         wfg
         snapframe_vk
+        fsr4qnn
+        m
         log
         android
         mediandk

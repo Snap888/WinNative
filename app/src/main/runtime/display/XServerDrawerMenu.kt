@@ -640,6 +640,13 @@ data class XServerDrawerState(
     val screenEffectsCardExpanded: Boolean = false,
     val sgsrEnabled: Boolean = false,
     val sgsrSharpness: Int = 100,
+    val fsrEnabled: Boolean = false,
+    val fsrRenderScale: Int = 67,
+    val fsrSharpness: Int = 25,
+    val anrEnabled: Boolean = false,
+    val anrRenderScale: Int = 90,
+    val anrSharpness: Int = 75,
+    val anrQuality: Int = 4,
     val vividEnabled: Boolean = false,
     val vividStrength: Int = 100,
     val colorProfile: Int = 0,
@@ -652,6 +659,10 @@ data class XServerDrawerState(
     val tint: Int = 0,
     val sharpenEnabled: Boolean = false,
     val sharpenStrength: Int = 50,
+    val dlsEnabled: Boolean = false,
+    val dlsStrength: Int = 50,
+    val casLiteEnabled: Boolean = false,
+    val casLiteStrength: Int = 50,
     val scanlinesEnabled: Boolean = false,
     val scanlinesIntensity: Int = 50,
     val pixelateEnabled: Boolean = false,
@@ -1089,6 +1100,14 @@ interface XServerDrawerActionListener {
 
     fun onSGSRSharpnessChanged(sharpness: Int)
 
+    fun onFSREnabledChanged(enabled: Boolean)
+    fun onFSRRenderScaleChanged(scale: Int)
+    fun onFSRSharpnessChanged(sharpness: Int)
+    fun onANREnabledChanged(enabled: Boolean)
+    fun onANRRenderScaleChanged(scale: Int)
+    fun onANRSharpnessChanged(sharpness: Int)
+    fun onANRQualityChanged(quality: Int)
+
     fun onVividEnabledChanged(enabled: Boolean)
 
     fun onVividStrengthChanged(strength: Int)
@@ -1112,6 +1131,10 @@ interface XServerDrawerActionListener {
     fun onSharpenEnabledChanged(enabled: Boolean)
 
     fun onSharpenStrengthChanged(value: Int)
+    fun onDLSEnabledChanged(enabled: Boolean)
+    fun onDLSStrengthChanged(value: Int)
+    fun onCASLiteEnabledChanged(enabled: Boolean)
+    fun onCASLiteStrengthChanged(value: Int)
 
     fun onScanlinesEnabledChanged(enabled: Boolean)
 
@@ -1231,6 +1254,13 @@ fun buildXServerDrawerState(
     screenEffectsCardExpanded: Boolean = false,
     sgsrEnabled: Boolean = false,
     sgsrSharpness: Int = 100,
+    fsrEnabled: Boolean = false,
+    fsrRenderScale: Int = 67,
+    fsrSharpness: Int = 25,
+    anrEnabled: Boolean = false,
+    anrRenderScale: Float = 90.0f,
+    anrSharpness: Float = 75.0f,
+    anrQuality: Int = 4,
     vividEnabled: Boolean = false,
     vividStrength: Int = 100,
     colorProfile: Int = 0,
@@ -1243,6 +1273,10 @@ fun buildXServerDrawerState(
     tint: Int = 0,
     sharpenEnabled: Boolean = false,
     sharpenStrength: Int = 50,
+    dlsEnabled: Boolean = false,
+    dlsStrength: Int = 50,
+    casLiteEnabled: Boolean = false,
+    casLiteStrength: Int = 50,
     scanlinesEnabled: Boolean = false,
     scanlinesIntensity: Int = 50,
     pixelateEnabled: Boolean = false,
@@ -1333,7 +1367,7 @@ fun buildXServerDrawerState(
                 active = sgsrEnabled || vividEnabled || colorProfile > 0 ||
                     brightness != 0 || contrast != 0 || gammaPercent != 100 || scaleFilter != 0 ||
                     saturation != 100 || temperature != 0 || tint != 0 ||
-                    sharpenEnabled || scanlinesEnabled || pixelateEnabled || colorBlind != 0,
+                    sharpenEnabled || dlsEnabled || casLiteEnabled || scanlinesEnabled || pixelateEnabled || colorBlind != 0,
             ),
             XServerDrawerItem(
                 itemId = R.id.main_menu_pause,
@@ -1437,6 +1471,13 @@ fun buildXServerDrawerState(
         screenEffectsCardExpanded = screenEffectsCardExpanded,
         sgsrEnabled = sgsrEnabled,
         sgsrSharpness = sgsrSharpness,
+        fsrEnabled = fsrEnabled,
+        fsrRenderScale = fsrRenderScale.coerceIn(25, 600),
+        fsrSharpness = fsrSharpness.coerceIn(0, 100),
+        anrEnabled = anrEnabled,
+        anrRenderScale = anrRenderScale.roundToInt().coerceIn(25, 600),
+        anrSharpness = anrSharpness.roundToInt().coerceIn(0, 200),
+        anrQuality = anrQuality.coerceIn(0, 6),
         vividEnabled = vividEnabled,
         vividStrength = vividStrength,
         colorProfile = colorProfile,
@@ -1449,6 +1490,10 @@ fun buildXServerDrawerState(
         tint = tint,
         sharpenEnabled = sharpenEnabled,
         sharpenStrength = sharpenStrength,
+        dlsEnabled = dlsEnabled,
+        dlsStrength = dlsStrength,
+        casLiteEnabled = casLiteEnabled,
+        casLiteStrength = casLiteStrength,
         scanlinesEnabled = scanlinesEnabled,
         scanlinesIntensity = scanlinesIntensity,
         pixelateEnabled = pixelateEnabled,

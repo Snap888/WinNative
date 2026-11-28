@@ -22,6 +22,7 @@
 #include <android/native_window_jni.h>
 #include <dlfcn.h>
 #include <jni.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -42,10 +43,15 @@
 #include "shaders/effect_coloradj_frag.spv.h"
 #include "shaders/effect_colorgrade_frag.spv.h"
 #include "shaders/effect_sharpen_frag.spv.h"
+#include "shaders/effect_dls_caslite_frag.spv.h"
 #include "shaders/effect_scanlines_frag.spv.h"
 #include "shaders/effect_colorblind_frag.spv.h"
 #include "shaders/effect_pixelate_frag.spv.h"
 #include "shaders/sgsr1_frag.spv.h"
+#include "shaders/anr_spatial_frag.spv.h"
+#include "../../waylandcomp/shaders/upscale_vert.h"
+#include "../../waylandcomp/shaders/fsr_easu_frag.h"
+#include "../../waylandcomp/shaders/fsr_rcas_frag.h"
 
 // ============================================================
 // Forward decls
@@ -818,12 +824,11 @@ static bool create_pipeline_layouts(VkRenderer* r) {
         return false;
     }
 
-    // Window/cursor: push constants = float xform[6] + vec2 viewSize + vec4 uvRect
-    // + int swapRB = 52 bytes
+    // Window: transform + UVs + sampler selection + source-space DLS/CASLite controls = 72 bytes.
     VkPushConstantRange pcr_window = {0};
     pcr_window.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     pcr_window.offset = 0;
-    pcr_window.size = 52;
+    pcr_window.size = 84;
 
     VkPipelineLayoutCreateInfo plci = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     plci.setLayoutCount = 1;
@@ -837,9 +842,9 @@ static bool create_pipeline_layouts(VkRenderer* r) {
     // Effect: push constants = vec2 resolution + 4 floats (sat, contrast, sharp, mode) = 24 bytes.
     // Other effect shaders only declare the first 16 bytes and ignore the rest.
     VkPushConstantRange pcr_effect = {0};
-    pcr_effect.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    pcr_effect.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     pcr_effect.offset = 0;
-    pcr_effect.size = 24;
+    pcr_effect.size = 88;
 
     VkPipelineLayoutCreateInfo plci2 = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     plci2.setLayoutCount = 1;
@@ -971,16 +976,22 @@ static bool create_pipelines(VkRenderer* r) {
     VkShaderModule fs_coloradj = load_shader_module(r, effect_coloradj_frag, effect_coloradj_frag_size);
     VkShaderModule fs_colorgrade = load_shader_module(r, effect_colorgrade_frag, effect_colorgrade_frag_size);
     VkShaderModule fs_sharpen = load_shader_module(r, effect_sharpen_frag, effect_sharpen_frag_size);
+    VkShaderModule fs_dls_caslite = load_shader_module(r, effect_dls_caslite_frag, effect_dls_caslite_frag_size);
     VkShaderModule fs_scanlines = load_shader_module(r, effect_scanlines_frag, effect_scanlines_frag_size);
     VkShaderModule fs_colorblind = load_shader_module(r, effect_colorblind_frag, effect_colorblind_frag_size);
     VkShaderModule fs_pixelate = load_shader_module(r, effect_pixelate_frag, effect_pixelate_frag_size);
     VkShaderModule fs_sgsr1 = load_shader_module(r, sgsr1_frag, sgsr1_frag_size);
+    VkShaderModule fs_anr_spatial = load_shader_module(r, anr_spatial_frag, anr_spatial_frag_size);
+    VkShaderModule vs_upscale = load_shader_module(r, upscale_vert_code, sizeof(upscale_vert_code));
+    VkShaderModule fs_fsr_easu = load_shader_module(r, fsr_easu_code, sizeof(fsr_easu_code));
+    VkShaderModule fs_fsr_rcas = load_shader_module(r, fsr_rcas_code, sizeof(fsr_rcas_code));
     if (!vs_window || !fs_window || !fs_cursor || !vs_quad || !fs_blit
         || !fs_crt || !fs_vivid || !fs_hdr || !fs_natural
         || !fs_toon || !fs_ntsc || !fs_ntsc2 || !fs_coloradj
-        || !fs_colorgrade || !fs_sharpen || !fs_scanlines
+        || !fs_colorgrade || !fs_sharpen || !fs_dls_caslite || !fs_scanlines
         || !fs_colorblind || !fs_pixelate
-        || !fs_sgsr1) {
+        || !fs_sgsr1 || !fs_anr_spatial
+        || !vs_upscale || !fs_fsr_easu || !fs_fsr_rcas) {
         return false;
     }
 
@@ -1008,6 +1019,20 @@ static bool create_pipelines(VkRenderer* r) {
     r->pipelines.effect_pipelines[VK_EFFECT_SGSR1] = create_graphics_pipeline(
         r, vs_quad, fs_sgsr1, r->pipelines.effect_layout, r->pipelines.swapchain_pass,
         false, false, NULL);
+    r->pipelines.effect_pipelines[VK_EFFECT_ANR_SPATIAL] = create_graphics_pipeline(
+        r, vs_quad, fs_anr_spatial, r->pipelines.effect_layout, r->pipelines.swapchain_pass,
+        false, false, NULL);
+    /* FSR is executed by the dedicated two-pass path below; keep a valid blit fallback
+     * in the generic effect table so the normal pipeline completeness check still passes. */
+    r->pipelines.effect_pipelines[VK_EFFECT_FSR] = create_graphics_pipeline(
+        r, vs_quad, fs_blit, r->pipelines.effect_layout, r->pipelines.swapchain_pass,
+        false, false, NULL);
+    r->pipelines.fsr_easu_pipeline = create_graphics_pipeline(
+        r, vs_upscale, fs_fsr_easu, r->pipelines.effect_layout, r->pipelines.swapchain_pass,
+        true, false, NULL);
+    r->pipelines.fsr_rcas_pipeline = create_graphics_pipeline(
+        r, vs_upscale, fs_fsr_rcas, r->pipelines.effect_layout, r->pipelines.swapchain_pass,
+        true, false, NULL);
     r->pipelines.effect_pipelines[VK_EFFECT_TOON] = create_graphics_pipeline(
         r, vs_quad, fs_toon, r->pipelines.effect_layout, r->pipelines.swapchain_pass,
         false, false, NULL);
@@ -1023,6 +1048,8 @@ static bool create_pipelines(VkRenderer* r) {
     r->pipelines.effect_pipelines[VK_EFFECT_SHARPEN] = create_graphics_pipeline(
         r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.swapchain_pass,
         false, false, NULL);
+    r->pipelines.effect_pipelines[VK_EFFECT_DLS] = create_graphics_pipeline(r, vs_quad, fs_dls_caslite, r->pipelines.effect_layout, r->pipelines.swapchain_pass, false, false, NULL);
+    r->pipelines.effect_pipelines[VK_EFFECT_CASLITE] = create_graphics_pipeline(r, vs_quad, fs_dls_caslite, r->pipelines.effect_layout, r->pipelines.swapchain_pass, false, false, NULL);
     r->pipelines.effect_pipelines[VK_EFFECT_SCANLINES] = create_graphics_pipeline(
         r, vs_quad, fs_scanlines, r->pipelines.effect_layout, r->pipelines.swapchain_pass,
         false, false, NULL);
@@ -1059,6 +1086,18 @@ static bool create_pipelines(VkRenderer* r) {
     r->pipelines.offscreen_effect_pipelines[VK_EFFECT_SGSR1] = create_graphics_pipeline(
         r, vs_quad, fs_sgsr1, r->pipelines.effect_layout, r->pipelines.offscreen_pass,
         false, false, NULL);
+    r->pipelines.offscreen_effect_pipelines[VK_EFFECT_ANR_SPATIAL] = create_graphics_pipeline(
+        r, vs_quad, fs_anr_spatial, r->pipelines.effect_layout, r->pipelines.offscreen_pass,
+        false, false, NULL);
+    r->pipelines.offscreen_effect_pipelines[VK_EFFECT_FSR] = create_graphics_pipeline(
+        r, vs_quad, fs_blit, r->pipelines.effect_layout, r->pipelines.offscreen_pass,
+        false, false, NULL);
+    r->pipelines.offscreen_fsr_easu_pipeline = create_graphics_pipeline(
+        r, vs_upscale, fs_fsr_easu, r->pipelines.effect_layout, r->pipelines.offscreen_pass,
+        true, false, NULL);
+    r->pipelines.offscreen_fsr_rcas_pipeline = create_graphics_pipeline(
+        r, vs_upscale, fs_fsr_rcas, r->pipelines.effect_layout, r->pipelines.offscreen_pass,
+        true, false, NULL);
     r->pipelines.offscreen_effect_pipelines[VK_EFFECT_TOON] = create_graphics_pipeline(
         r, vs_quad, fs_toon, r->pipelines.effect_layout, r->pipelines.offscreen_pass,
         false, false, NULL);
@@ -1074,6 +1113,8 @@ static bool create_pipelines(VkRenderer* r) {
     r->pipelines.offscreen_effect_pipelines[VK_EFFECT_SHARPEN] = create_graphics_pipeline(
         r, vs_quad, fs_sharpen, r->pipelines.effect_layout, r->pipelines.offscreen_pass,
         false, false, NULL);
+    r->pipelines.offscreen_effect_pipelines[VK_EFFECT_DLS] = create_graphics_pipeline(r, vs_quad, fs_dls_caslite, r->pipelines.effect_layout, r->pipelines.offscreen_pass, false, false, NULL);
+    r->pipelines.offscreen_effect_pipelines[VK_EFFECT_CASLITE] = create_graphics_pipeline(r, vs_quad, fs_dls_caslite, r->pipelines.effect_layout, r->pipelines.offscreen_pass, false, false, NULL);
     r->pipelines.offscreen_effect_pipelines[VK_EFFECT_SCANLINES] = create_graphics_pipeline(
         r, vs_quad, fs_scanlines, r->pipelines.effect_layout, r->pipelines.offscreen_pass,
         false, false, NULL);
@@ -1102,10 +1143,15 @@ static bool create_pipelines(VkRenderer* r) {
     vkDestroyShaderModule(r->device, fs_coloradj, NULL);
     vkDestroyShaderModule(r->device, fs_colorgrade, NULL);
     vkDestroyShaderModule(r->device, fs_sharpen, NULL);
+    vkDestroyShaderModule(r->device, fs_dls_caslite, NULL);
     vkDestroyShaderModule(r->device, fs_scanlines, NULL);
     vkDestroyShaderModule(r->device, fs_colorblind, NULL);
     vkDestroyShaderModule(r->device, fs_pixelate, NULL);
     vkDestroyShaderModule(r->device, fs_sgsr1, NULL);
+    vkDestroyShaderModule(r->device, fs_anr_spatial, NULL);
+    vkDestroyShaderModule(r->device, vs_upscale, NULL);
+    vkDestroyShaderModule(r->device, fs_fsr_easu, NULL);
+    vkDestroyShaderModule(r->device, fs_fsr_rcas, NULL);
 
     if (!r->pipelines.window_pipeline || !r->pipelines.cursor_pipeline
         || !r->pipelines.blit_pipeline
@@ -1138,6 +1184,10 @@ static void destroy_pipelines(VkRenderer* r) {
             r->pipelines.offscreen_effect_pipelines[i] = VK_NULL_HANDLE;
         }
     }
+    if (r->pipelines.fsr_easu_pipeline) vkDestroyPipeline(r->device, r->pipelines.fsr_easu_pipeline, NULL);
+    if (r->pipelines.fsr_rcas_pipeline) vkDestroyPipeline(r->device, r->pipelines.fsr_rcas_pipeline, NULL);
+    if (r->pipelines.offscreen_fsr_easu_pipeline) vkDestroyPipeline(r->device, r->pipelines.offscreen_fsr_easu_pipeline, NULL);
+    if (r->pipelines.offscreen_fsr_rcas_pipeline) vkDestroyPipeline(r->device, r->pipelines.offscreen_fsr_rcas_pipeline, NULL);
     if (r->pipelines.window_pipeline) vkDestroyPipeline(r->device, r->pipelines.window_pipeline, NULL);
     if (r->pipelines.cursor_pipeline) vkDestroyPipeline(r->device, r->pipelines.cursor_pipeline, NULL);
     if (r->pipelines.blit_pipeline)   vkDestroyPipeline(r->device, r->pipelines.blit_pipeline, NULL);
@@ -2240,12 +2290,24 @@ static VkPreRotatedRect scale_rect_from_swapchain(const VkRenderer* r, VkPreRota
 static void push_window_constants(VkCommandBuffer cmd, VkPipelineLayout layout,
                                   const float xform[6], float view_w, float view_h,
                                   float u0, float v0, float u1, float v1,
-                                  bool swap_rb) {
+                                  bool swap_rb, int scale_filter,
+                                  int dls_enabled, float dls_strength,
+                                  int caslite_enabled, float caslite_strength,
+                                  float fsr_strength, int legacy_profile,
+                                  float legacy_profile_strength) {
     struct {
         float xform[6];
         float view_size[2];
         float uv_rect[4];
         int32_t swap_rb;
+        int32_t scale_filter;
+        int32_t dls_enabled;
+        float dls_strength;
+        int32_t caslite_enabled;
+        float caslite_strength;
+        float fsr_strength;
+        int32_t legacy_profile;
+        float legacy_profile_strength;
     } pc;
     memcpy(pc.xform, xform, sizeof(pc.xform));
     pc.view_size[0] = view_w;
@@ -2255,6 +2317,14 @@ static void push_window_constants(VkCommandBuffer cmd, VkPipelineLayout layout,
     pc.uv_rect[2] = u1;
     pc.uv_rect[3] = v1;
     pc.swap_rb = swap_rb ? 1 : 0;
+    pc.scale_filter = scale_filter;
+    pc.dls_enabled = dls_enabled ? 1 : 0;
+    pc.dls_strength = dls_strength;
+    pc.caslite_enabled = caslite_enabled ? 1 : 0;
+    pc.caslite_strength = caslite_strength;
+    pc.fsr_strength = fsr_strength;
+    pc.legacy_profile = legacy_profile;
+    pc.legacy_profile_strength = legacy_profile_strength;
     vkCmdPushConstants(cmd, layout,
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                        0, sizeof(pc), &pc);
@@ -2361,6 +2431,19 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
     VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &r->quad_vbo, &offset);
 
+    float fsr_strength = 0.0f;
+    for (uint32_t i = 0; i < s->effect_count; i++) {
+        const VkEffectSlot* effect = &s->effects[i];
+        if (effect->type == VK_EFFECT_FSR) {
+            fsr_strength = effect->param1;
+            break;
+        }
+    }
+
+    /* FSR samples each original drawable buffer. DLS/CASLite are deliberately
+     * deferred to their own post-effect pipelines, where they consume the
+     * reconstructed frame instead of being silently suppressed here. */
+
     for (uint32_t i = 0; i < s->window_count; i++) {
         const VkRenderableWindow* w = &s->windows[i];
         if (!w->texture || !w->texture->ready) continue;
@@ -2374,7 +2457,10 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
         transformed_view_size(&view_w, &view_h, r->swapchain_transform);
         push_window_constants(cmd, r->pipelines.window_layout, pre_xf,
                               (float)view_w, (float)view_h,
-                              w->u0, w->v0, w->u1, w->v1, s->swap_rb);
+                              w->u0, w->v0, w->u1, w->v1, s->swap_rb,
+                              r->scale_filter, 0, 0.0f,
+                              0, 0.0f, fsr_strength,
+                              r->legacy_profile, r->legacy_profile_strength);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 r->pipelines.window_layout, 0, 1, &w->texture->descriptor_set,
                                 0, NULL);
@@ -2397,7 +2483,8 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
         transformed_view_size(&view_w, &view_h, r->swapchain_transform);
         push_window_constants(cmd, r->pipelines.window_layout, pre_xf,
                               (float)view_w, (float)view_h,
-                              0.0f, 0.0f, 1.0f, 1.0f, false);
+                              0.0f, 0.0f, 1.0f, 1.0f, false,
+                              0, 0, 0.0f, 0, 0.0f, 0.0f, 0, 0.0f);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 r->pipelines.window_layout, 0, 1,
                                 &s->cursor_texture->descriptor_set, 0, NULL);
@@ -2410,6 +2497,8 @@ static void run_effect(VkRenderer* r, VkCommandBuffer cmd, VkEffectSlot* eff,
                        bool offscreen) {
     VkPipeline pipe = VK_NULL_HANDLE;
     if ((uint32_t)eff->type < VK_EFFECT_COUNT) {
+        /* DLS/CASLite have dedicated pipelines too: run them as real passes after
+         * FSR so their strength parameter acts on the reconstructed image. */
         pipe = offscreen ? r->pipelines.offscreen_effect_pipelines[eff->type]
                          : r->pipelines.effect_pipelines[eff->type];
     }
@@ -2440,7 +2529,96 @@ static void run_effect(VkRenderer* r, VkCommandBuffer cmd, VkEffectSlot* eff,
 }
 
 static bool scene_starts_with_sgsr1(const VkScene* s) {
-    return s->effect_count > 0 && s->effects[0].type == VK_EFFECT_SGSR1;
+    if (s->effect_count == 0) return false;
+    return s->effects[0].type == VK_EFFECT_SGSR1
+        || s->effects[0].type == VK_EFFECT_ANR_SPATIAL
+        || s->effects[0].type == VK_EFFECT_FSR;
+}
+
+static bool scene_starts_with_fsr(const VkScene* s) {
+    return s->effect_count > 0 && s->effects[0].type == VK_EFFECT_FSR;
+}
+
+struct FsrEasuPush {
+    float ndc[4];
+    uint32_t con0[4], con1[4], con2[4], con3[4];
+    float outW, outH;
+};
+struct FsrRcasPush {
+    float ndc[4];
+    uint32_t con[4];
+    float outW, outH;
+};
+
+static uint32_t fsr_pack_float(float value) {
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
+static void fsr_build_easu_constants(struct FsrEasuPush* pc,
+                                     uint32_t in_w, uint32_t in_h,
+                                     uint32_t out_w, uint32_t out_h) {
+    const float iw = (float)in_w, ih = (float)in_h;
+    const float ow = (float)out_w, oh = (float)out_h;
+    pc->ndc[0] = -1.0f; pc->ndc[1] = -1.0f;
+    pc->ndc[2] = 1.0f; pc->ndc[3] = 1.0f;
+    pc->con0[0] = fsr_pack_float(iw / ow);
+    pc->con0[1] = fsr_pack_float(ih / oh);
+    pc->con0[2] = fsr_pack_float(0.5f * iw / ow - 0.5f);
+    pc->con0[3] = fsr_pack_float(0.5f * ih / oh - 0.5f);
+    pc->con1[0] = fsr_pack_float(1.0f / iw); pc->con1[1] = fsr_pack_float(1.0f / ih);
+    pc->con1[2] = fsr_pack_float(1.0f / iw); pc->con1[3] = fsr_pack_float(-1.0f / ih);
+    pc->con2[0] = fsr_pack_float(-1.0f / iw); pc->con2[1] = fsr_pack_float(2.0f / ih);
+    pc->con2[2] = fsr_pack_float(1.0f / iw); pc->con2[3] = fsr_pack_float(2.0f / ih);
+    pc->con3[0] = 0; pc->con3[1] = fsr_pack_float(4.0f / ih);
+    pc->con3[2] = 0; pc->con3[3] = 0;
+    pc->outW = ow; pc->outH = oh;
+}
+
+static void fsr_build_rcas_constants(struct FsrRcasPush* pc,
+                                     float sharpness, uint32_t out_w, uint32_t out_h) {
+    /* Keep RCAS deliberately restrained: DLS/CASLite are source-space filters and
+     * must not be stacked with FSR's own edge sharpening. */
+    if (sharpness < 0.0f) sharpness = 0.0f;
+    if (sharpness > 0.15f) sharpness = 0.15f;
+    pc->ndc[0] = -1.0f; pc->ndc[1] = -1.0f;
+    pc->ndc[2] = 1.0f; pc->ndc[3] = 1.0f;
+    pc->con[0] = fsr_pack_float(sharpness);
+    pc->con[1] = pc->con[2] = pc->con[3] = 0;
+    pc->outW = (float)out_w; pc->outH = (float)out_h;
+}
+
+_Static_assert(sizeof(struct FsrEasuPush) == 88, "FSR EASU push constants layout mismatch");
+_Static_assert(sizeof(struct FsrRcasPush) == 40, "FSR RCAS push constants layout mismatch");
+
+static void run_fsr_pass(VkRenderer* r, VkCommandBuffer cmd, VkPipeline pipe,
+                         VkDescriptorSet src_set, uint32_t in_w, uint32_t in_h,
+                         uint32_t out_w, uint32_t out_h, bool easu, float sharpness) {
+    if (!pipe || !src_set || out_w == 0 || out_h == 0) return;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+    VkViewport vp = {0, 0, (float)out_w, (float)out_h, 0.0f, 1.0f};
+    VkRect2D sc = {{0, 0}, {out_w, out_h}};
+    vkCmdSetViewport(cmd, 0, 1, &vp);
+    vkCmdSetScissor(cmd, 0, 1, &sc);
+    if (easu) {
+        struct FsrEasuPush pc;
+        fsr_build_easu_constants(&pc, in_w, in_h, out_w, out_h);
+        vkCmdPushConstants(cmd, r->pipelines.effect_layout,
+            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
+    } else {
+        struct FsrRcasPush pc;
+        fsr_build_rcas_constants(&pc, sharpness, out_w, out_h);
+        vkCmdPushConstants(cmd, r->pipelines.effect_layout,
+            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
+    }
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+        r->pipelines.effect_layout, 0, 1, &src_set, 0, NULL);
+    /* The FSR vertex pipeline is configured as a triangle strip. Bind the shared quad
+     * buffer as well, although the SPIR-V derives positions from gl_VertexIndex. */
+    VkDeviceSize vertex_offset = 0;
+    vkCmdBindVertexBuffers(cmd, 0, 1, &r->quad_vbo, &vertex_offset);
+    vkCmdDraw(cmd, 4, 1, 0, 0);
 }
 
 static void wait_inflight_frames(VkRenderer* r) {
@@ -2472,6 +2650,37 @@ static VkExtent2D compute_sgsr1_source_extent(VkRenderer* r, const VkScene* s) {
         source_w < out.width ? source_w : out.width,
         source_h < out.height ? source_h : out.height,
     };
+    if (s->effect_count > 0 && (s->effects[0].type == VK_EFFECT_ANR_SPATIAL
+        || s->effects[0].type == VK_EFFECT_FSR)) {
+        float scale = s->effects[0].param0;
+        if (!(scale > 0.0f)) scale = 0.85f;
+        if (scale < 0.25f) scale = 0.25f;
+        if (scale > 6.0f) scale = 6.0f;
+        source.width = (uint32_t)((float)source.width * scale + 0.5f);
+        source.height = (uint32_t)((float)source.height * scale + 0.5f);
+
+        /* Keep the optional 600% ceiling within a mobile Vulkan target budget. */
+        const uint32_t max_dimension = 4096u;
+        const uint64_t max_pixels = 12000000ull;
+        double cap = 1.0;
+        if (source.width > max_dimension) {
+            double v = (double)max_dimension / (double)source.width;
+            if (v < cap) cap = v;
+        }
+        if (source.height > max_dimension) {
+            double v = (double)max_dimension / (double)source.height;
+            if (v < cap) cap = v;
+        }
+        uint64_t pixels = (uint64_t)source.width * (uint64_t)source.height;
+        if (pixels > max_pixels) {
+            double v = sqrt((double)max_pixels / (double)pixels);
+            if (v < cap) cap = v;
+        }
+        if (cap < 1.0) {
+            source.width = (uint32_t)((double)source.width * cap);
+            source.height = (uint32_t)((double)source.height * cap);
+        }
+    }
     if (source.width < 1) source.width = 1;
     if (source.height < 1) source.height = 1;
     return source;
@@ -2568,13 +2777,16 @@ static bool record_and_submit_frame(VkRenderer* r) {
     destroy_graveyard_textures(r, dead, dead_count);
 
     bool wants_sgsr1 = scene_starts_with_sgsr1(&snap);
+    bool wants_fsr = scene_starts_with_fsr(&snap);
     bool needs_fullres_offscreen = snap.effect_count > 0
-        && (!wants_sgsr1 || snap.effect_count > 1);
-    // offscreen[1] is reached only once the chain writes two distinct offscreen buffers: the
-    // effect loop's dst_idx starts at 1 for a non-SGSR chain but at 0 for an SGSR1-led one
-    // (scene goes to the separate SGSR source), so the threshold is >1 normally, >2 for SGSR.
+        && (wants_fsr || !wants_sgsr1 || snap.effect_count > 1);
+    // FSR uses the dedicated scaled source image; offscreen[0] is its EASU intermediate.
+    /* FSR reads its separate scaled source (sgsr1.source) and writes EASU
+     * to offscreen[0]. offscreen[1] is needed only when later effects require
+     * an additional ping-pong target after RCAS. */
     bool needs_second_offscreen = needs_fullres_offscreen
-        && snap.effect_count > (wants_sgsr1 ? 2u : 1u);
+        && (wants_fsr ? snap.effect_count > 1u
+                      : snap.effect_count > (wants_sgsr1 ? 2u : 1u));
     VkExtent2D sgsr1_source_extent = wants_sgsr1
         ? compute_sgsr1_source_extent(r, &snap)
         : r->swapchain_extent;
@@ -2900,7 +3112,10 @@ static bool record_and_submit_frame(VkRenderer* r) {
         bool full_ok = !needs_fullres_offscreen
             || (r->offscreen_built
                 && (!needs_second_offscreen || r->offscreen[1].image != VK_NULL_HANDLE));
-        has_effects = full_ok && (!wants_sgsr1 || r->sgsr1.built);
+        has_effects = full_ok && (!wants_sgsr1 || r->sgsr1.built)
+            && (!wants_fsr || (r->pipelines.offscreen_fsr_easu_pipeline
+                && r->pipelines.offscreen_fsr_rcas_pipeline
+                && r->pipelines.fsr_rcas_pipeline));
     }
 
     VkRenderPass final_pass = composite ? r->pipelines.composite_pass
@@ -2939,9 +3154,45 @@ static bool record_and_submit_frame(VkRenderer* r) {
         // first, the first source is low-res and SGSR1 writes full-res output.
         VkOffscreen* src_offscreen = scene_target;
         uint32_t dst_idx = (scene_target == &r->offscreen[0]) ? 1u : 0u;
+        if (wants_fsr) dst_idx = 0u; /* offscreen[0] is the dedicated EASU intermediate */
         for (uint32_t i = 0; i < snap.effect_count; i++) {
             bool last = (i == snap.effect_count - 1);
             VkEffectSlot* eff = &snap.effects[i];
+
+            if (eff->type == VK_EFFECT_FSR && i == 0 && r->offscreen[0].image != VK_NULL_HANDLE) {
+                /* FSR1 two-pass chain: source -> EASU intermediate -> RCAS final/next target. */
+                VkOffscreen* easu_target = &r->offscreen[0];
+                rpbi.renderPass = r->pipelines.offscreen_pass;
+                rpbi.framebuffer = easu_target->framebuffer;
+                rpbi.renderArea.extent.width = easu_target->width;
+                rpbi.renderArea.extent.height = easu_target->height;
+                vkCmdBeginRenderPass(f->cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+                run_fsr_pass(r, f->cmd, r->pipelines.offscreen_fsr_easu_pipeline,
+                    src_offscreen->descriptor_set, src_offscreen->width, src_offscreen->height,
+                    easu_target->width, easu_target->height, true, 0.0f);
+                vkCmdEndRenderPass(f->cmd);
+
+                const bool rcas_last = (snap.effect_count == 1);
+                VkOffscreen* rcas_target = rcas_last ? NULL : &r->offscreen[1];
+                rpbi.renderPass = rcas_last ? final_pass : r->pipelines.offscreen_pass;
+                rpbi.framebuffer = rcas_last ? final_fb : rcas_target->framebuffer;
+                rpbi.renderArea.extent = rcas_last ? final_extent
+                    : (VkExtent2D){rcas_target->width, rcas_target->height};
+                vkCmdBeginRenderPass(f->cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+                run_fsr_pass(r, f->cmd,
+                    rcas_last ? r->pipelines.fsr_rcas_pipeline : r->pipelines.offscreen_fsr_rcas_pipeline,
+                    easu_target->descriptor_set, easu_target->width, easu_target->height,
+                    rcas_last ? final_extent.width : rcas_target->width,
+                    rcas_last ? final_extent.height : rcas_target->height,
+                    false, eff->param1);
+                vkCmdEndRenderPass(f->cmd);
+
+                if (!rcas_last) {
+                    src_offscreen = rcas_target;
+                    dst_idx = 0u;
+                }
+                continue;
+            }
 
             if (last) {
                 rpbi.renderPass = final_pass;
@@ -4002,11 +4253,12 @@ JNIEXPORT void JNICALL JNI_FN(nativeSetFpsLimit)(JNIEnv* env, jclass clazz, jlon
     (void)env; (void)clazz; (void)handle; (void)fps;
 }
 
-// 0=off/linear, 1=nearest, 2=linear, 3=bicubic (linear fallback when cubic unsupported).
+// 0=linear, 1=nearest, 2=linear, 3=bicubic, 4=Winlator 5.0 SGSR, 5=Winlator 5.0 FSR1, 6=Winlator 5.0 Lanczos2, 7=Winlator 5.0 Color Boost.
 JNIEXPORT void JNICALL JNI_FN(nativeSetScaleFilter)(JNIEnv* env, jclass clazz, jlong handle, jint mode) {
     (void)env; (void)clazz;
     VkRenderer* r = (VkRenderer*)(intptr_t)handle;
     if (!r) return;
+    if (mode < 0 || mode > 7) mode = 0;
 
     if (r->scale_filter == mode) return;
 
@@ -4014,6 +4266,23 @@ JNIEXPORT void JNICALL JNI_FN(nativeSetScaleFilter)(JNIEnv* env, jclass clazz, j
     wait_inflight_frames(r);
     r->scale_filter = mode;
     vkr_retarget_shared_sampler(r);
+    pthread_mutex_unlock(&r->render_mutex);
+}
+
+JNIEXPORT void JNICALL JNI_FN(nativeSetLegacyProfile)(JNIEnv* env, jclass clazz, jlong handle,
+                                                       jint profile, jfloat strength) {
+    (void)env; (void)clazz;
+    VkRenderer* r = (VkRenderer*)(intptr_t)handle;
+    if (!r) return;
+    if (profile < 0) profile = 0;
+    if (profile > 21) profile = 21;
+    if (!isfinite(strength)) strength = 0.5f;
+    if (strength < 0.0f) strength = 0.0f;
+    if (strength > 1.0f) strength = 1.0f;
+    pthread_mutex_lock(&r->render_mutex);
+    wait_inflight_frames(r);
+    r->legacy_profile = profile;
+    r->legacy_profile_strength = strength;
     pthread_mutex_unlock(&r->render_mutex);
 }
 

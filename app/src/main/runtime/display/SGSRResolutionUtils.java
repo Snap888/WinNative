@@ -57,6 +57,28 @@ public final class SGSRResolutionUtils {
         return evenDimension(scaledW) + "x" + evenDimension(scaledH);
     }
 
+    public static String applyRenderScale(String baseScreenSize, float renderScale) {
+        if (baseScreenSize == null || baseScreenSize.isEmpty()) return baseScreenSize;
+        int[] base = parseScreenSize(baseScreenSize);
+        if (base == null) return baseScreenSize;
+        float scale = Math.max(0.25f, Math.min(6.0f, renderScale));
+        int scaledW = Math.max(320, Math.round(base[0] * scale));
+        int scaledH = Math.max(180, Math.round(base[1] * scale));
+
+        // 600% is an optional ceiling, not permission to request unbounded guest framebuffers.
+        // Keep the aspect ratio while limiting each side and the total pixel budget.
+        final int maxDimension = 4096;
+        final long maxPixels = 12_000_000L;
+        double cap = Math.min(1.0, Math.min(
+                (double) maxDimension / scaledW,
+                (double) maxDimension / scaledH));
+        long pixels = (long) scaledW * (long) scaledH;
+        if (pixels > maxPixels) cap = Math.min(cap, Math.sqrt((double) maxPixels / pixels));
+        scaledW = Math.max(320, (int) Math.floor(scaledW * cap));
+        scaledH = Math.max(180, (int) Math.floor(scaledH * cap));
+        return evenDimension(scaledW) + "x" + evenDimension(scaledH);
+    }
+
     private static int evenDimension(int value) {
         return (value & 1) == 0 ? value : value + 1;
     }
