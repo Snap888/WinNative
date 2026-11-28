@@ -7250,14 +7250,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             fx.setStrength(casLiteStrength / 100.0f); composer.addEffect(fx);
         }
 
-        switch (colorProfile) {
-            case 1: composer.addEffect(new HDREffect()); break;
-            case 2: composer.addEffect(new NaturalEffect()); break;
-            case 3: composer.addEffect(new CRTEffect()); break;
-            case 4: composer.addEffect(new ToonEffect()); break;
-            case 5: composer.addEffect(new NTSCEffect()); break;
-            case 6: composer.addEffect(new NTSC2Effect()); break;
-        }
+        // Winlator 5.0 profiles are evaluated per drawable from its original texture.\n        renderer.setLegacyProfile(colorProfile, 0.5f);
 
         if (vividEnabled) {
             VividEffect vivid = new VividEffect();
@@ -7333,7 +7326,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             JSONObject o = new JSONObject(json);
             vividEnabled = o.optBoolean("vividEnabled", false);
             vividStrength = Math.max(0, Math.min(100, o.optInt("vividStrength", 100)));
-            colorProfile = o.optInt("colorProfile", 0);
+            colorProfile = Math.max(0, Math.min(21, o.optInt("colorProfile", 0)));
             brightness = Math.max(-100, Math.min(100, o.optInt("brightness", 0)));
             contrast = Math.max(-100, Math.min(100, o.optInt("contrast", 0)));
             gammaPercent = Math.max(50, Math.min(250, o.optInt("gammaPercent", 100)));
