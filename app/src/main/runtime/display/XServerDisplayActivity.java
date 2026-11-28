@@ -1049,12 +1049,12 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             WaylandCompositor.nativeSetLsfgCachePath(frameGenCachePath);
             WaylandCompositor.nativeSetFrameGenEngine(WaylandCompositor.ENGINE_LSFG);
             WaylandCompositor.nativeSetEngineTuning(disFrameGenScale, frameGenTargetRate);
-            WaylandCompositor.nativeSetFrameGenTuning(frameGenFlowScale / 100f, frameGenRefreshRate);
+            WaylandCompositor.nativeSetFrameGenTuning(getThermalFrameGenFlowScale() / 100f, frameGenRefreshRate);
             WaylandCompositor.nativeSetFrameGenArmed(true, frameGenMultiplier);
         } else if (disFrameGenEnabled) {
             WaylandCompositor.nativeSetFrameGenEngine(WaylandCompositor.ENGINE_DIS);
             WaylandCompositor.nativeSetEngineTuning(disFrameGenScale, disFrameGenTargetFps);
-            WaylandCompositor.nativeSetFrameGenTuning(frameGenFlowScale / 100f, frameGenRefreshRate);
+            WaylandCompositor.nativeSetFrameGenTuning(getThermalFrameGenFlowScale() / 100f, frameGenRefreshRate);
             WaylandCompositor.nativeSetFrameGenArmed(true, frameGenMultiplier);
         } else {
             WaylandCompositor.nativeSetFrameGenArmed(false, frameGenMultiplier);
