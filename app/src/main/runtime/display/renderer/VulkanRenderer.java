@@ -1207,7 +1207,7 @@ public class VulkanRenderer
     private static native void nativeSetScene(long handle, ByteBuffer sceneBuf);
     private static native void nativeSetFpsLimit(long handle, int fps);
     private static native void nativeSetPresentMode(long handle, int mode);
-    private static native void nativeSetScaleFilter(long handle, int mode);
+    private static native void nativeSetScaleFilter(long handle, int mode);\n    private static native void nativeSetLegacyProfile(long handle, int profile, float strength);
     private static native void nativeSetFrameGenerationEnabled(long handle, boolean enabled);
     private static native boolean nativeIsFrameGenerationSupported(long handle);
     private static native void nativeSetFrameGenerationShaders(long handle, String cachePath);
