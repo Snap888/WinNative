@@ -1039,7 +1039,11 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     private void applyWaylandFrameGeneration() {
         if (!waylandMode) return;
         if (adaptivePerformanceController != null) {
-            float targetRefresh = frameGenRefreshRate > 0f ? frameGenRefreshRate : 60f;
+            float targetRefresh = frameGenRefreshRate;
+            if (targetRefresh <= 0f) {
+                android.view.Display display = getWindowManager().getDefaultDisplay();
+                targetRefresh = display != null ? display.getRefreshRate() : 60f;
+            }
             adaptivePerformanceController.setTargetFrameRate(targetRefresh, frameGenMultiplier);
         }
         WaylandCompositor.nativeSetSnapFrameCandidateReconstruction(snapFrameCandidateMode);
