@@ -605,6 +605,11 @@ internal fun ScreenEffectsPaneContent(
                         checked = state.scaleFilter == 6,
                         onCheckedChange = { on -> listener.onScaleFilterSelected(if (on) 6 else 0) },
                     )
+                    NavBooleanRow(
+                        title = "Winlator 5.0 Color Boost",
+                        checked = state.scaleFilter == 7,
+                        onCheckedChange = { on -> listener.onScaleFilterSelected(if (on) 7 else 0) },
+                    )
                 }
             }
         }
