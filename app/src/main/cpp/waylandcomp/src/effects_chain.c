@@ -58,7 +58,7 @@ struct fx_settings {
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct fx_settings g_set = {
-    .scaling = 0, .sharp_pct = 75, .anr_quality = 4, .cas_on = 0, .cas_pct = 60, .deband_pct = 100,
+    .scaling = 0, .sharp_pct = 12, .anr_quality = 4, .cas_on = 0, .cas_pct = 60, .deband_pct = 100,
     .gamma = 1.0f, .saturation = 1.0f, .s_raw = 100.0f, .look = "Off"};
 static volatile int g_changed;
 static struct fx_settings g_cur; /* the compositor thread's per-frame snapshot */
@@ -654,7 +654,7 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
          * Each writes the free ping-pong target; the one just read becomes free. */
         enum { FX_FXAA, FX_TOON, FX_COLOR, FX_CAS, FX_DLS, FX_CASLITE, FX_HDR, FX_NTSC, FX_CRT, FX_DEBAND };
         int order[10], n = 0;
-        if (s->fxaa) order[n++] = FX_FXAA;
+        if (s->fxaa || spatial == 4 || spatial == 5) order[n++] = FX_FXAA;
         if (s->toon) order[n++] = FX_TOON;
         if (s->color_on) order[n++] = FX_COLOR;
         if (cas_active(s)) order[n++] = FX_CAS;
