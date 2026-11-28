@@ -549,15 +549,11 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
     const int upscaling = cw > scene_w || ch > scene_h;
     int spatial = 0;
     if (spatial_mode(s->scaling) && (s->scaling == 6 || s->scaling == 9 || upscaling)) spatial = s->scaling;
-    /* FSR already performs edge-adaptive reconstruction and RCAS. Do not run a second
-     * CAS pass on the same upscaled frame: that amplifies ringing and turns fine textures
-     * into pixel noise. Keep CAS available when FSR has no upscale work to do. */
-    const int fsr_upscale = (spatial == 4 || spatial == 5);
-    /* FSR's EASU is already edge-adaptive. An automatic FXAA pass softens the
-     * reconstructed image and erases fine texture; keep FXAA strictly user-opt-in.
-     * DLS/CASLite/CAS are also excluded here because FSR owns the sharpening stage. */
-    const int nfx = effect_count(s) - (fsr_upscale
-                    ? (cas_active(s) + dls_active(s) + caslite_active(s)) : 0);
+    /* FSR is the reconstruction stage, not a reason to disable user-selected
+     * post effects. Sharpening remains a single user-selected mode (CAS, DLS or
+     * CASLite), and it runs after EASU+RCAS on the reconstructed image. FXAA is
+     * still opt-in and is never inserted automatically. */
+    const int nfx = effect_count(s);
     const int resize = cw != scene_w || ch != scene_h;
     const int cubic_resize = s->scale_filter == 3 && resize && !spatial;
     /* Passes that write the ping-pong pair: the scaling/resize stage (if any) + the effects.
@@ -666,9 +662,9 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
         if (s->fxaa) order[n++] = FX_FXAA;
         if (s->toon) order[n++] = FX_TOON;
         if (s->color_on) order[n++] = FX_COLOR;
-        if (cas_active(s) && !fsr_upscale) order[n++] = FX_CAS;
-        if (dls_active(s) && spatial != 4 && spatial != 5) order[n++] = FX_DLS;
-        if (caslite_active(s) && spatial != 4 && spatial != 5) order[n++] = FX_CASLITE;
+        if (cas_active(s)) order[n++] = FX_CAS;
+        if (dls_active(s)) order[n++] = FX_DLS;
+        if (caslite_active(s)) order[n++] = FX_CASLITE;
         if (s->hdr_on) order[n++] = FX_HDR;
         if (s->ntsc) order[n++] = FX_NTSC;
         if (s->crt) order[n++] = FX_CRT;
