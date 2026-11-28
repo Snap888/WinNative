@@ -549,7 +549,12 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
     const int upscaling = cw > scene_w || ch > scene_h;
     int spatial = 0;
     if (spatial_mode(s->scaling) && (s->scaling == 6 || s->scaling == 9 || upscaling)) spatial = s->scaling;
-    const int nfx = effect_count(s) + (((s->scaling == 4 || s->scaling == 5) && !s->fxaa) ? 1 : 0);
+    /* FSR already performs edge-adaptive reconstruction and RCAS. Do not run a second
+     * CAS pass on the same upscaled frame: that amplifies ringing and turns fine textures
+     * into pixel noise. Keep CAS available when FSR has no upscale work to do. */
+    const int fsr_upscale = (spatial == 4 || spatial == 5);
+    const int nfx = effect_count(s) - ((fsr_upscale && cas_active(s)) ? 1 : 0)
+                    + ((fsr_upscale && !s->fxaa) ? 1 : 0);
     const int resize = cw != scene_w || ch != scene_h;
     const int cubic_resize = s->scale_filter == 3 && resize && !spatial;
     /* Passes that write the ping-pong pair: the scaling/resize stage (if any) + the effects.
@@ -606,7 +611,8 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
                 e.outW = (float)cw; e.outH = (float)ch;
                 pass(cmd, g_pipe[P_EASU], &g_mid, g_scene.ds, &e, sizeof(e));
                 SET_NDC(r);
-                rcas_con(&r, clampf(sharp01, 0.0f, 0.25f));
+                /* Keep RCAS conservative; aggressive values amplify EASU ringing on low-res sources. */
+                rcas_con(&r, clampf(sharp01, 0.0f, 0.12f));
                 r.outW = (float)cw; r.outH = (float)ch;
                 pass(cmd, g_pipe[P_RCAS], dst, g_mid.ds, &r, sizeof(r));
             }
@@ -657,7 +663,7 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
         if (s->fxaa || spatial == 4 || spatial == 5) order[n++] = FX_FXAA;
         if (s->toon) order[n++] = FX_TOON;
         if (s->color_on) order[n++] = FX_COLOR;
-        if (cas_active(s)) order[n++] = FX_CAS;
+        if (cas_active(s) && !fsr_upscale) order[n++] = FX_CAS;
         if (dls_active(s) && spatial != 4 && spatial != 5) order[n++] = FX_DLS;
         if (caslite_active(s) && spatial != 4 && spatial != 5) order[n++] = FX_CASLITE;
         if (s->hdr_on) order[n++] = FX_HDR;
