@@ -2780,9 +2780,8 @@ static bool record_and_submit_frame(VkRenderer* r) {
     bool wants_fsr = scene_starts_with_fsr(&snap);
     bool needs_fullres_offscreen = snap.effect_count > 0
         && (wants_fsr || !wants_sgsr1 || snap.effect_count > 1);
-    // offscreen[1] is reached only once the chain writes two distinct offscreen buffers: the
-    // effect loop's dst_idx starts at 1 for a non-SGSR chain but at 0 for an SGSR1-led one
-    // (scene goes to the separate SGSR source), so the threshold is >1 normally, >2 for SGSR.
+    // FSR uses offscreen[1] as its original scene source and offscreen[0] as the
+    // EASU intermediate. Other chains retain the existing ping-pong allocation thresholds.
     /* FSR always needs a distinct source image and EASU destination. When
      * additional effects follow, the second image is reused for RCAS/ping-pong
      * only after EASU has finished reading the original source. */
