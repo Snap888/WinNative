@@ -497,6 +497,8 @@ typedef struct VkRenderer {
     VkSampler        shared_sampler_cubic;
     bool             ext_filter_cubic;
     int              scale_filter;
+    int              legacy_profile;
+    float            legacy_profile_strength;
 
     // Per-frame
     VkCommandPool    cmd_pool;
