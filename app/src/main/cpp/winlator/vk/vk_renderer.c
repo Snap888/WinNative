@@ -4276,6 +4276,23 @@ JNIEXPORT void JNICALL JNI_FN(nativeSetScaleFilter)(JNIEnv* env, jclass clazz, j
     pthread_mutex_unlock(&r->render_mutex);
 }
 
+JNIEXPORT void JNICALL JNI_FN(nativeSetLegacyProfile)(JNIEnv* env, jclass clazz, jlong handle,
+                                                       jint profile, jfloat strength) {
+    (void)env; (void)clazz;
+    VkRenderer* r = (VkRenderer*)(intptr_t)handle;
+    if (!r) return;
+    if (profile < 0) profile = 0;
+    if (profile > 21) profile = 21;
+    if (!isfinite(strength)) strength = 0.5f;
+    if (strength < 0.0f) strength = 0.0f;
+    if (strength > 1.0f) strength = 1.0f;
+    pthread_mutex_lock(&r->render_mutex);
+    wait_inflight_frames(r);
+    r->legacy_profile = profile;
+    r->legacy_profile_strength = strength;
+    pthread_mutex_unlock(&r->render_mutex);
+}
+
 // Set the compositor present mode. Java passes 0=FIFO, 1=MAILBOX, 2=IMMEDIATE; anything else
 // is treated as FIFO. Triggers a swapchain rebuild if a surface is currently active so the
 // change takes effect on the next frame.
