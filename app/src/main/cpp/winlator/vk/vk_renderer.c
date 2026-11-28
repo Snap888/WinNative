@@ -828,7 +828,7 @@ static bool create_pipeline_layouts(VkRenderer* r) {
     VkPushConstantRange pcr_window = {0};
     pcr_window.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     pcr_window.offset = 0;
-    pcr_window.size = 72;
+    pcr_window.size = 84;
 
     VkPipelineLayoutCreateInfo plci = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     plci.setLayoutCount = 1;
@@ -2293,7 +2293,8 @@ static void push_window_constants(VkCommandBuffer cmd, VkPipelineLayout layout,
                                   bool swap_rb, int scale_filter,
                                   int dls_enabled, float dls_strength,
                                   int caslite_enabled, float caslite_strength,
-                                  float fsr_strength) {
+                                  float fsr_strength, int legacy_profile,
+                                  float legacy_profile_strength) {
     struct {
         float xform[6];
         float view_size[2];
@@ -2305,6 +2306,8 @@ static void push_window_constants(VkCommandBuffer cmd, VkPipelineLayout layout,
         int32_t caslite_enabled;
         float caslite_strength;
         float fsr_strength;
+        int32_t legacy_profile;
+        float legacy_profile_strength;
     } pc;
     memcpy(pc.xform, xform, sizeof(pc.xform));
     pc.view_size[0] = view_w;
@@ -2320,6 +2323,8 @@ static void push_window_constants(VkCommandBuffer cmd, VkPipelineLayout layout,
     pc.caslite_enabled = caslite_enabled ? 1 : 0;
     pc.caslite_strength = caslite_strength;
     pc.fsr_strength = fsr_strength;
+    pc.legacy_profile = legacy_profile;
+    pc.legacy_profile_strength = legacy_profile_strength;
     vkCmdPushConstants(cmd, layout,
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                        0, sizeof(pc), &pc);
@@ -2462,7 +2467,8 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
                               (float)view_w, (float)view_h,
                               w->u0, w->v0, w->u1, w->v1, s->swap_rb,
                               r->scale_filter, dls_enabled, dls_strength,
-                              caslite_enabled, caslite_strength, fsr_strength);
+                              caslite_enabled, caslite_strength, fsr_strength,
+                              r->legacy_profile, r->legacy_profile_strength);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 r->pipelines.window_layout, 0, 1, &w->texture->descriptor_set,
                                 0, NULL);
@@ -2486,7 +2492,7 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
         push_window_constants(cmd, r->pipelines.window_layout, pre_xf,
                               (float)view_w, (float)view_h,
                               0.0f, 0.0f, 1.0f, 1.0f, false,
-                              0, 0, 0.0f, 0, 0.0f, 0.0f);
+                              0, 0, 0.0f, 0, 0.0f, 0.0f, 0, 0.0f);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 r->pipelines.window_layout, 0, 1,
                                 &s->cursor_texture->descriptor_set, 0, NULL);
