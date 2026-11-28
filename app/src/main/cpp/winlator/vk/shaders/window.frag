@@ -67,11 +67,17 @@ vec3 sampleCatmullRom(vec2 uv) {
     return clamp(sum / max(abs(total), 1.0e-5), 0.0, 1.0);
 }
 
-// Match the Wint 5.0 source-space DLS kernel. This runs while the original
-// X11 texture is being drawn, before its pixels are stretched to the output.
+// Apply the selected reconstruction filter before sharpening. Wint's DLS/CAS
+// operates on the original drawable texture; the filter must therefore sample
+// in source-texel space rather than sharpening the already enlarged framebuffer.
+vec3 sampleFilteredSource(vec2 uv) {
+    return pc.scaleFilter == 3 ? sampleCatmullRom(uv) : sampleSource(uv);
+}
+
+// Match the Wint 5.0 source-space DLS kernel.
 vec3 sampleDLS(vec2 uv) {
     vec2 texel = 1.0 / vec2(max(textureSize(srcTexture, 0), ivec2(1)));
-    vec3 orig = sampleSource(uv);
+    vec3 orig = sampleFilteredSource(uv);
     float sharp = clamp(pc.dlsStrength, 0.0, 1.0);
     float saturation = 1.0 + sharp * 0.20;
     float contrast = 1.0 + sharp * 0.12;
@@ -82,29 +88,23 @@ vec3 sampleDLS(vec2 uv) {
     graded = mix(vec3(gray), graded, saturation);
 
     vec3 blur = (
-        sampleSource(uv + vec2(0.0, -texel.y)) +
-        sampleSource(uv + vec2(0.0,  texel.y)) +
-        sampleSource(uv + vec2(-texel.x, 0.0)) +
-        sampleSource(uv + vec2( texel.x, 0.0))
+        sampleFilteredSource(uv + vec2(0.0, -texel.y)) +
+        sampleFilteredSource(uv + vec2(0.0,  texel.y)) +
+        sampleFilteredSource(uv + vec2(-texel.x, 0.0)) +
+        sampleFilteredSource(uv + vec2( texel.x, 0.0))
     ) * 0.25;
     return clamp(graded + (orig - blur) * amount, 0.0, 1.0);
 }
 
-vec3 sampleAfterDLS(vec2 uv) {
-    return pc.dlsEnabled != 0 ? sampleDLS(uv) : sampleSource(uv);
-}
-
-// Wint 5.0 CASLite adaptive sharpen, evaluated on source-texel spacing.
-// When DLS is also enabled, its result is fed into this neighbourhood so
-// the two enabled effects keep their intended order without a full-screen
-// post-upscale sharpening pass.
+// CASLite is a separate Wint post-FX mode, not a second pass stacked on DLS.
+// Keep its original input and kernel independent when both UI toggles are set.
 vec3 sampleCASLite(vec2 uv) {
     vec2 texel = 1.0 / vec2(max(textureSize(srcTexture, 0), ivec2(1)));
-    vec3 center = sampleAfterDLS(uv);
-    vec3 n = sampleAfterDLS(uv + vec2(0.0, -texel.y));
-    vec3 s = sampleAfterDLS(uv + vec2(0.0,  texel.y));
-    vec3 w = sampleAfterDLS(uv + vec2(-texel.x, 0.0));
-    vec3 e = sampleAfterDLS(uv + vec2( texel.x, 0.0));
+    vec3 center = sampleFilteredSource(uv);
+    vec3 n = sampleFilteredSource(uv + vec2(0.0, -texel.y));
+    vec3 s = sampleFilteredSource(uv + vec2(0.0,  texel.y));
+    vec3 w = sampleFilteredSource(uv + vec2(-texel.x, 0.0));
+    vec3 e = sampleFilteredSource(uv + vec2( texel.x, 0.0));
 
     vec3 localMin = min(center, min(min(n, s), min(w, e)));
     vec3 localMax = max(center, max(max(n, s), max(w, e)));
