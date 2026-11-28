@@ -20,28 +20,46 @@ public class EffectComposer {
         this.renderer = renderer;
     }
 
+    /**
+     * Effects are singletons by type in the post-processing chain. Re-applying
+     * settings often creates a fresh Java object; identity-only de-duplication
+     * allowed two instances of the same shader to accumulate and be executed
+     * repeatedly. Replace the existing type in-place instead.
+     */
     public synchronized void addEffect(Effect effect) {
         if (effect == null) return;
-        if (!effects.contains(effect)) {
+        int existingIndex = indexOfType(effect.getClass());
+        if (existingIndex >= 0) {
+            if (effects.get(existingIndex) == effect) {
+                requestRender();
+                return;
+            }
+            effects.set(existingIndex, effect);
+        } else {
             effects.add(effect);
-            cachedSnapshot = effects.toArray(new Effect[0]);
         }
+        cachedSnapshot = effects.toArray(new Effect[0]);
         requestRender();
     }
 
     public synchronized void addEffectFirst(Effect effect) {
         if (effect == null) return;
-        int existingIndex = effects.indexOf(effect);
-        if (existingIndex == 0) {
+        int existingIndex = indexOfType(effect.getClass());
+        if (existingIndex == 0 && effects.get(0) == effect) {
             requestRender();
             return;
         }
-        if (existingIndex > 0) {
-            effects.remove(existingIndex);
-        }
+        if (existingIndex >= 0) effects.remove(existingIndex);
         effects.add(0, effect);
         cachedSnapshot = effects.toArray(new Effect[0]);
         requestRender();
+    }
+
+    private int indexOfType(Class<? extends Effect> effectClass) {
+        for (int i = 0; i < effects.size(); i++) {
+            if (effects.get(i).getClass() == effectClass) return i;
+        }
+        return -1;
     }
 
     public synchronized void removeEffect(Effect effect) {
