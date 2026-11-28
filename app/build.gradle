@@ -91,8 +91,42 @@ abstract class FetchLibretroDroidTask extends DefaultTask {
         target.parentFile.mkdirs()
         def source = "https://github.com/WinNative-Emu/LibretroDroid/releases/download/${tag}/libretrodroid.aar"
         def staging = new File(target.parentFile, target.name + ".part")
-        new URL(source).withInputStream { input ->
-            staging.withOutputStream { output -> output << input }
+        Exception lastFailure = null
+        boolean downloaded = false
+
+        // GitHub release assets can intermittently time out on hosted Android runners.
+        // Retry transient transport failures, but never accept an incomplete or unpinned AAR.
+        for (int attempt = 1; attempt <= 4 && !downloaded; attempt++) {
+            staging.delete()
+            HttpURLConnection connection = null
+            try {
+                connection = (HttpURLConnection) new URL(source).openConnection()
+                connection.setRequestMethod("GET")
+                connection.setConnectTimeout(30_000)
+                connection.setReadTimeout(90_000)
+                connection.setInstanceFollowRedirects(true)
+                connection.setRequestProperty("User-Agent", "WinNative-Gradle-LibretroDroid")
+                int status = connection.responseCode
+                if (status != HttpURLConnection.HTTP_OK) {
+                    throw new IOException("HTTP ${status} downloading libretrodroid.aar")
+                }
+                connection.inputStream.withCloseable { input ->
+                    staging.withOutputStream { output -> output << input }
+                }
+                downloaded = true
+            } catch (Exception failure) {
+                lastFailure = failure
+                staging.delete()
+                if (attempt < 4) {
+                    Thread.sleep(1_000L * attempt)
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+
+        if (!downloaded) {
+            throw new GradleException("Unable to download libretrodroid.aar from ${source} after 4 attempts", lastFailure)
         }
 
         def actual = digestOf(staging)
@@ -100,8 +134,10 @@ abstract class FetchLibretroDroidTask extends DefaultTask {
             staging.delete()
             throw new GradleException("libretrodroid.aar from ${tag} has checksum ${actual}, expected ${expected}")
         }
-        target.delete()
-        staging.renameTo(target)
+        if (!staging.renameTo(target)) {
+            staging.delete()
+            throw new GradleException("Unable to move verified libretrodroid.aar into ${target}")
+        }
     }
 
     @TaskAction
