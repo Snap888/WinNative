@@ -133,8 +133,13 @@ float legacyLanczos2(float x){x=abs(x);return x>=2.0?0.0:legacySinc(x)*legacySin
 vec3 sampleLegacyLanczos2(vec2 uv){
     ivec2 z=max(textureSize(srcTexture,0),ivec2(1));vec2 p=uv*vec2(z)-0.5;ivec2 b=ivec2(floor(p));vec2 f=fract(p);
     vec3 sum=vec3(0.0);float total=0.0;
-    for(int y=-1;y<=2;y++)for(int x=-1;x<=2;x++){float w=legacyLanczos2(float(x)-f.x)*legacyLanczos2(float(y)-f.y);ivec2 q=clamp(b+ivec2(x,y),ivec2(0),z-ivec2(1));sum+=texelFetch(srcTexture,q,0).rgb*w;total+=w;}
+    for(int y=-1;y<=2;y++)for(int x=-1;x<=2;x++){float w=legacyLanczos2(float(x)-f.x)*legacyLanczos2(float(y)-f.y);ivec2 qmin=clamp(ivec2(ceil(min(pc.uvRect.xy,pc.uvRect.zw)*vec2(z)-0.5)),ivec2(0),z-ivec2(1));ivec2 qmax=clamp(ivec2(floor(max(pc.uvRect.xy,pc.uvRect.zw)*vec2(z)-0.5)),qmin,z-ivec2(1));ivec2 q=clamp(b+ivec2(x,y),qmin,qmax);sum+=texelFetch(srcTexture,q,0).rgb*w;total+=w;}
     return clamp(sum/max(abs(total),1e-6),0.0,1.0);
+}
+
+vec4 profileTex(vec2 uv) {
+    ivec2 size = max(textureSize(srcTexture, 0), ivec2(1));
+    return texture(srcTexture, clampSourceUv(uv, size));
 }
 
 float luma(vec3 c) {
@@ -161,19 +166,19 @@ vec3 acesTonemap(vec3 c) {
 }
 
 vec3 blurCross(vec2 uv, vec2 texel) {
-    return (texture(srcTexture, uv + vec2( 0.0,    -texel.y)).rgb
-          + texture(srcTexture, uv + vec2( 0.0,     texel.y)).rgb
-          + texture(srcTexture, uv + vec2(-texel.x,  0.0   )).rgb
-          + texture(srcTexture, uv + vec2( texel.x,  0.0   )).rgb) * 0.25;
+    return (profileTex( uv + vec2( 0.0,    -texel.y)).rgb
+          + profileTex( uv + vec2( 0.0,     texel.y)).rgb
+          + profileTex( uv + vec2(-texel.x,  0.0   )).rgb
+          + profileTex( uv + vec2( texel.x,  0.0   )).rgb) * 0.25;
 }
 
 vec3 adaptiveSharpen(vec2 uv, float amount) {
     vec2 texel = 1.0 / max(vec2(float(textureSize(srcTexture,0).x), float(textureSize(srcTexture,0).y)), vec2(1.0));
-    vec3 c = texture(srcTexture, uv).rgb;
-    vec3 n = texture(srcTexture, uv + vec2(0.0, -texel.y)).rgb;
-    vec3 s = texture(srcTexture, uv + vec2(0.0,  texel.y)).rgb;
-    vec3 w = texture(srcTexture, uv + vec2(-texel.x, 0.0)).rgb;
-    vec3 e = texture(srcTexture, uv + vec2( texel.x, 0.0)).rgb;
+    vec3 c = profileTex( uv).rgb;
+    vec3 n = profileTex( uv + vec2(0.0, -texel.y)).rgb;
+    vec3 s = profileTex( uv + vec2(0.0,  texel.y)).rgb;
+    vec3 w = profileTex( uv + vec2(-texel.x, 0.0)).rgb;
+    vec3 e = profileTex( uv + vec2( texel.x, 0.0)).rgb;
     vec3 localMin = min(c, min(min(n, s), min(w, e)));
     vec3 localMax = max(c, max(max(n, s), max(w, e)));
     vec3 range = localMax - localMin;
@@ -185,7 +190,7 @@ vec3 adaptiveSharpen(vec2 uv, float amount) {
 
 vec3 clarity(vec2 uv, float amount) {
     vec2 texel = 1.0 / max(vec2(float(textureSize(srcTexture,0).x), float(textureSize(srcTexture,0).y)), vec2(1.0));
-    vec3 c = texture(srcTexture, uv).rgb;
+    vec3 c = profileTex( uv).rgb;
     vec3 blur = blurCross(uv, texel * 1.5);
     float y = luma(c);
     float midtoneMask = 1.0 - abs(y * 2.0 - 1.0);
@@ -202,16 +207,21 @@ float profileCubicWeight(float x) {
 
 vec3 profileSampleCatmullRom(vec2 uv) {
     vec2 size = max(vec2(float(textureSize(srcTexture,0).x), float(textureSize(srcTexture,0).y)), vec2(1.0));
-    vec2 p = uv * size - 0.5;
+    vec2 clampedUv = clampSourceUv(uv, textureSize(srcTexture, 0));
+    vec2 p = clampedUv * size - 0.5;
     vec2 base = floor(p);
     vec2 f = p - base;
+    ivec2 minPixel = ivec2(ceil(min(pc.uvRect.xy, pc.uvRect.zw) * size - 0.5));
+    ivec2 maxPixel = ivec2(floor(max(pc.uvRect.xy, pc.uvRect.zw) * size - 0.5));
+    minPixel = clamp(minPixel, ivec2(0), ivec2(size) - ivec2(1));
+    maxPixel = clamp(max(maxPixel, minPixel), ivec2(0), ivec2(size) - ivec2(1));
     vec3 sum = vec3(0.0);
     float weightSum = 0.0;
     for (int y = -1; y <= 2; y++) {
         for (int x = -1; x <= 2; x++) {
             float w = profileCubicWeight(float(x) - f.x) * profileCubicWeight(float(y) - f.y);
             vec2 suv = (base + vec2(float(x), float(y)) + 0.5) / size;
-            sum += texture(srcTexture, clamp(suv, vec2(0.0), vec2(1.0))).rgb * w;
+            sum += profileTex( clamp(suv, vec2(0.0), vec2(1.0))).rgb * w;
             weightSum += w;
         }
     }
@@ -224,7 +234,7 @@ vec3 applyDLS(vec2 uv, float sharp) {
     float SAT   = 1.0 + sharp * 0.20;
     float CON   = 1.0 + sharp * 0.12;
     float SHARP = sharp * 1.2;
-    vec3 orig = texture(srcTexture, uv).rgb;
+    vec3 orig = profileTex( uv).rgb;
     vec3 c    = clamp((orig - 0.5) * CON + 0.5, 0.0, 1.0);
     float gray = dot(c, vec3(0.299, 0.587, 0.114));
     c = mix(vec3(gray), c, SAT);
@@ -234,9 +244,9 @@ vec3 applyDLS(vec2 uv, float sharp) {
 
 vec3 applyCRT(vec2 uv) {
     const float CA = 1.0025;
-    vec4 fc = texture(srcTexture, uv);
-    fc.r = texture(srcTexture, (uv - 0.5) * CA + 0.5).r;
-    fc.b = texture(srcTexture, (uv - 0.5) / CA + 0.5).b;
+    vec4 fc = profileTex( uv);
+    fc.r = profileTex( (uv - 0.5) * CA + 0.5).r;
+    fc.b = profileTex( (uv - 0.5) / CA + 0.5).b;
     float sx = abs(sin(uv.x * 1024.0) * 0.5 * 0.125);
     float sy = abs(sin(uv.y * 1024.0) * 0.5 * 0.375);
     return mix(fc.rgb, vec3(0.0), sx + sy);
@@ -244,7 +254,7 @@ vec3 applyCRT(vec2 uv) {
 
 vec3 applyHDR(vec2 uv) {
     vec2 texel = 1.0 / max(vec2(float(textureSize(srcTexture,0).x), float(textureSize(srcTexture,0).y)), vec2(1.0));
-    vec3 c     = texture(srcTexture, uv).rgb;
+    vec3 c     = profileTex( uv).rgb;
     const float r1 = 0.793, r2 = 0.870;
     vec3 b1 = vec3(0.0), b2 = vec3(0.0);
     vec2 offs[8] = vec2[](
@@ -252,8 +262,8 @@ vec3 applyHDR(vec2 uv) {
         vec2( 0.0, -2.5), vec2( 0.0,  2.5), vec2(-2.5,  0.0), vec2( 2.5,  0.0)
     );
     for (int i = 0; i < 8; i++) {
-        b1 += texture(srcTexture, uv + offs[i] * r1 * texel).rgb;
-        b2 += texture(srcTexture, uv + offs[i] * r2 * texel).rgb;
+        b1 += profileTex( uv + offs[i] * r1 * texel).rgb;
+        b2 += profileTex( uv + offs[i] * r2 * texel).rgb;
     }
     b1 *= 0.005; b2 *= 0.010;
     vec3 hdr = (c + (b2 - b1)) * (r2 - r1);
@@ -267,14 +277,14 @@ vec3 applyNatural(vec2 uv) {
     mat3 toRGB = mat3( 1.0,         1.0,         1.0,
                        0.95568806, -0.27158179, -1.10817732,
                        0.61985809, -0.64687381,  1.70506455);
-    vec3 c = texture(srcTexture, uv).rgb;
+    vec3 c = profileTex( uv).rgb;
     vec3 t = c * toYIQ;
     t = vec3(pow(max(t.r, 0.0), 1.12), t.g * 1.2, t.b * 1.2);
     return clamp(t * toRGB, 0.0, 1.0);
 }
 
 vec3 applyVibrance(vec2 uv, float strength) {
-    vec3 c = texture(srcTexture, uv).rgb;
+    vec3 c = profileTex( uv).rgb;
     float hi = max(c.r, max(c.g, c.b));
     float lo = min(c.r, min(c.g, c.b));
     float saturation = hi - lo;
@@ -284,7 +294,7 @@ vec3 applyVibrance(vec2 uv, float strength) {
 }
 
 vec3 applyCurves(vec2 uv, float strength) {
-    vec3 c = texture(srcTexture, uv).rgb;
+    vec3 c = profileTex( uv).rgb;
     vec3 sCurve = c * c * (3.0 - 2.0 * c);
     float amount = mix(0.18, 0.78, clamp(strength, 0.0, 1.0));
     return clamp(mix(c, sCurve, amount), 0.0, 1.0);
@@ -295,7 +305,7 @@ vec3 applyCASLite(vec2 uv, float strength) {
 }
 
 vec3 applyTechnicolor(vec2 uv, float strength) {
-    vec3 c = texture(srcTexture, uv).rgb;
+    vec3 c = profileTex( uv).rgb;
     vec3 warm = vec3(
         c.r * 1.10 + c.g * 0.04 - c.b * 0.03,
         c.g * 1.04 + c.r * 0.02,
@@ -307,7 +317,7 @@ vec3 applyTechnicolor(vec2 uv, float strength) {
 }
 
 vec3 applyLevels(vec2 uv, float strength) {
-    vec3 c = texture(srcTexture, uv).rgb;
+    vec3 c = profileTex( uv).rgb;
     float s = clamp(strength, 0.0, 1.0);
     float blackPoint = mix(0.012, 0.055, s);
     float whitePoint = mix(0.992, 0.955, s);
@@ -318,7 +328,7 @@ vec3 applyLevels(vec2 uv, float strength) {
 
 vec3 applyGameClarity(vec2 uv, float strength) {
     float s = clamp(strength, 0.0, 1.0);
-    vec3 base = texture(srcTexture, uv).rgb;
+    vec3 base = profileTex( uv).rgb;
     vec3 local = clarity(uv, mix(0.45, 1.15, s));
     vec3 sharp = adaptiveSharpen(uv, mix(0.30, 0.95, s));
     vec3 c = mix(base, local, mix(0.58, 0.86, s));
@@ -330,7 +340,7 @@ vec3 applyGameClarity(vec2 uv, float strength) {
 
 vec3 applyCinematicProfile(vec2 uv, float strength) {
     float s = clamp(strength, 0.0, 1.0);
-    vec3 base = texture(srcTexture, uv).rgb;
+    vec3 base = profileTex( uv).rgb;
     vec3 film = acesTonemap(base * mix(1.03, 1.22, s));
     vec3 c = mix(base, film, mix(0.40, 0.78, s));
     float y = luma(c);
@@ -345,7 +355,7 @@ vec3 applyCinematicProfile(vec2 uv, float strength) {
 
 vec3 applyVividProfile(vec2 uv, float strength) {
     float s = clamp(strength, 0.0, 1.0);
-    vec3 c = texture(srcTexture, uv).rgb;
+    vec3 c = profileTex( uv).rgb;
     float blackPoint = mix(0.008, 0.030, s);
     float whitePoint = mix(0.995, 0.970, s);
     c = clamp((c - blackPoint) / max(whitePoint - blackPoint, 1e-3), 0.0, 1.0);
@@ -357,7 +367,7 @@ vec3 applyVividProfile(vec2 uv, float strength) {
 
 vec3 applyCompetitiveProfile(vec2 uv, float strength) {
     float s = clamp(strength, 0.0, 1.0);
-    vec3 base = texture(srcTexture, uv).rgb;
+    vec3 base = profileTex( uv).rgb;
     vec3 lifted = pow(max(base, vec3(0.0)), vec3(mix(0.94, 0.82, s)));
     lifted = mix(lifted, acesTonemap(lifted * 1.08), 0.25 + 0.20 * s);
     vec3 sharp = adaptiveSharpen(uv, mix(0.38, 1.05, s));
@@ -374,7 +384,7 @@ vec3 applyAdaptiveSharpenProfile(vec2 uv, float strength) {
 
 vec3 applyFilmicProfile(vec2 uv, float strength) {
     float s = clamp(strength, 0.0, 1.0);
-    vec3 base = texture(srcTexture, uv).rgb;
+    vec3 base = profileTex( uv).rgb;
     vec3 film = acesTonemap(base * mix(1.02, 1.28, s));
     film = adjustContrast(film, mix(1.01, 1.08, s));
     film = adjustSaturation(film, mix(1.00, 1.08, s));
@@ -383,7 +393,7 @@ vec3 applyFilmicProfile(vec2 uv, float strength) {
 
 vec3 applyArcadeProfile(vec2 uv, float strength) {
     float s = clamp(strength, 0.0, 1.0);
-    vec3 c = texture(srcTexture, uv).rgb;
+    vec3 c = profileTex( uv).rgb;
     c = pow(max(c, vec3(0.0)), vec3(mix(0.97, 0.88, s)));
     c = adjustContrast(c, mix(1.06, 1.18, s));
     c = adjustSaturation(c, mix(1.18, 1.42, s));
@@ -399,9 +409,9 @@ vec3 applyRetroCRTProfile(vec2 uv, float strength) {
     vec2 texel = 1.0 / max(vec2(float(textureSize(srcTexture,0).x), float(textureSize(srcTexture,0).y)), vec2(1.0));
     float ca = mix(0.35, 1.55, s);
     vec3 c;
-    c.r = texture(srcTexture, uv + vec2(texel.x * ca, 0.0)).r;
-    c.g = texture(srcTexture, uv).g;
-    c.b = texture(srcTexture, uv - vec2(texel.x * ca, 0.0)).b;
+    c.r = profileTex( uv + vec2(texel.x * ca, 0.0)).r;
+    c.g = profileTex( uv).g;
+    c.b = profileTex( uv - vec2(texel.x * ca, 0.0)).b;
     float scan = sin(uv.y * max(float(textureSize(srcTexture,0).y), 1.0) * 3.14159265);
     float scanStrength = mix(0.035, 0.16, s);
     c *= 1.0 - scanStrength * (0.5 + 0.5 * scan);
@@ -427,7 +437,7 @@ vec3 applyUpscaleSharp(vec2 uv, float strength) {
 vec3 applyPixelClean(vec2 uv, float strength) {
     vec2 size = max(vec2(float(textureSize(srcTexture,0).x), float(textureSize(srcTexture,0).y)), vec2(1.0));
     vec2 snapped = (floor(uv * size) + 0.5) / size;
-    vec3 c = texture(srcTexture, clamp(snapped, vec2(0.0), vec2(1.0))).rgb;
+    vec3 c = profileTex( clamp(snapped, vec2(0.0), vec2(1.0))).rgb;
     float s = clamp(strength, 0.0, 1.0);
     c = adjustContrast(c, mix(1.0, 1.08, s));
     return adjustSaturation(c, mix(1.0, 1.08, s));
@@ -436,11 +446,11 @@ vec3 applyPixelClean(vec2 uv, float strength) {
 vec3 applyAnimeEdge(vec2 uv, float strength) {
     float s = clamp(strength, 0.0, 1.0);
     vec2 texel = 1.0 / max(vec2(float(textureSize(srcTexture,0).x), float(textureSize(srcTexture,0).y)), vec2(1.0));
-    vec3 c = texture(srcTexture, uv).rgb;
-    vec3 n = texture(srcTexture, uv + vec2(0.0, -texel.y)).rgb;
-    vec3 ss = texture(srcTexture, uv + vec2(0.0, texel.y)).rgb;
-    vec3 w = texture(srcTexture, uv + vec2(-texel.x, 0.0)).rgb;
-    vec3 e = texture(srcTexture, uv + vec2(texel.x, 0.0)).rgb;
+    vec3 c = profileTex( uv).rgb;
+    vec3 n = profileTex( uv + vec2(0.0, -texel.y)).rgb;
+    vec3 ss = profileTex( uv + vec2(0.0, texel.y)).rgb;
+    vec3 w = profileTex( uv + vec2(-texel.x, 0.0)).rgb;
+    vec3 e = profileTex( uv + vec2(texel.x, 0.0)).rgb;
     float edge = clamp(abs(luma(n) - luma(ss)) + abs(luma(w) - luma(e)), 0.0, 1.0);
     vec3 sharp = adaptiveSharpen(uv, mix(0.20, 0.72, s));
     c = mix(c, sharp, 0.45 + 0.35 * s);
@@ -464,15 +474,15 @@ vec3 applyColorBoost(vec2 uv, float strength) {
     float s = clamp(strength, 0.0, 1.0);
     vec2 texel = 1.0 / max(vec2(float(textureSize(srcTexture,0).x), float(textureSize(srcTexture,0).y)), vec2(1.0));
 
-    vec3 c  = texture(srcTexture, uv).rgb;
-    vec3 n  = texture(srcTexture, uv + vec2(0.0, -texel.y)).rgb;
-    vec3 so = texture(srcTexture, uv + vec2(0.0,  texel.y)).rgb;
-    vec3 w  = texture(srcTexture, uv + vec2(-texel.x, 0.0)).rgb;
-    vec3 e  = texture(srcTexture, uv + vec2( texel.x, 0.0)).rgb;
-    vec3 nw = texture(srcTexture, uv + vec2(-texel.x, -texel.y)).rgb;
-    vec3 ne = texture(srcTexture, uv + vec2( texel.x, -texel.y)).rgb;
-    vec3 sw = texture(srcTexture, uv + vec2(-texel.x,  texel.y)).rgb;
-    vec3 se = texture(srcTexture, uv + vec2( texel.x,  texel.y)).rgb;
+    vec3 c  = profileTex( uv).rgb;
+    vec3 n  = profileTex( uv + vec2(0.0, -texel.y)).rgb;
+    vec3 so = profileTex( uv + vec2(0.0,  texel.y)).rgb;
+    vec3 w  = profileTex( uv + vec2(-texel.x, 0.0)).rgb;
+    vec3 e  = profileTex( uv + vec2( texel.x, 0.0)).rgb;
+    vec3 nw = profileTex( uv + vec2(-texel.x, -texel.y)).rgb;
+    vec3 ne = profileTex( uv + vec2( texel.x, -texel.y)).rgb;
+    vec3 sw = profileTex( uv + vec2(-texel.x,  texel.y)).rgb;
+    vec3 se = profileTex( uv + vec2( texel.x,  texel.y)).rgb;
 
     vec3 crossAvg = (n + so + w + e) * 0.25;
     vec3 diagAvg  = (nw + ne + sw + se) * 0.25;
@@ -536,7 +546,7 @@ vec3 applyColorBoost(vec2 uv, float strength) {
     float ringRadius = mix(3.0, 7.0, s);
     vec3 bleed = vec3(0.0);
     for (int i = 0; i < 8; i++) {
-        bleed += texture(srcTexture, uv + ringOffs[i] * ringRadius * texel).rgb;
+        bleed += profileTex( uv + ringOffs[i] * ringRadius * texel).rgb;
     }
     bleed *= 0.125;
     float bleedLuma = luma(bleed);
