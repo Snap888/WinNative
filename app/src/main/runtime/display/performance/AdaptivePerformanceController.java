@@ -63,7 +63,7 @@ public final class AdaptivePerformanceController implements AutoCloseable {
 
     public void setThermalStatus(int status) {
         PerformanceHintManager.Session session = hintSession;
-        if (session == null || Build.VERSION.SDK_INT < 34) return;
+        if (session == null || Build.VERSION.SDK_INT < 35) return;
         try {
             session.setPreferPowerEfficiency(status >= android.os.PowerManager.THERMAL_STATUS_MODERATE);
         } catch (Throwable t) { Log.w(TAG, "ADPF power-efficiency hint unavailable", t); }
