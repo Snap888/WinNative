@@ -508,6 +508,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     private int frameGenThermalScalePercent = 100;
     private android.os.PowerManager frameGenPowerManager;
     private android.os.PowerManager.OnThermalStatusChangedListener frameGenThermalListener;
+    private com.winlator.cmod.runtime.display.performance.AdaptivePerformanceController adaptivePerformanceController;
     private String frameGenCachePath = null;
     private float frameGenRefreshRate = 0f;
     private boolean disFrameGenEnabled = false;
@@ -974,6 +975,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
 
         renderer.setFrameGenerationShaders(frameGenCachePath);
         float refreshRate = applyFrameGenerationDisplayMode();
+        if (adaptivePerformanceController != null) adaptivePerformanceController.setTargetFrameRate(refreshRate, frameGenMultiplier);
         renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate, getThermalFrameGenFlowScale());
         frameGenRefreshRate = refreshRate;
         renderer.setFrameGenerationRefreshRate(refreshRate);
@@ -995,6 +997,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         else if (status >= android.os.PowerManager.THERMAL_STATUS_MODERATE) scale = 85;
         if (scale == frameGenThermalScalePercent) return;
         frameGenThermalScalePercent = scale;
+        if (adaptivePerformanceController != null) adaptivePerformanceController.setThermalStatus(status);
         Log.i("XServerDisplayActivity", "Frame generation thermal policy: status="
                 + status + " workloadScale=" + scale + "%");
         applyWaylandFrameGeneration();
@@ -1035,6 +1038,10 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
      * X11 renderer is given; the setters are stores its thread picks up on its next frame. */
     private void applyWaylandFrameGeneration() {
         if (!waylandMode) return;
+        if (adaptivePerformanceController != null) {
+            float targetRefresh = frameGenRefreshRate > 0f ? frameGenRefreshRate : 60f;
+            adaptivePerformanceController.setTargetFrameRate(targetRefresh, frameGenMultiplier);
+        }
         WaylandCompositor.nativeSetSnapFrameCandidateReconstruction(snapFrameCandidateMode);
         WaylandCompositor.nativeSetSnapFrameAiMode(snapFrameAiMode);
         WaylandCompositor.nativeSetSnapFrameDebugFlow(disFrameGenDebugFlow);
@@ -2055,6 +2062,11 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     public void onCreate(Bundle savedInstanceState) {
         if (savedInstanceState != null) isPaused = savedInstanceState.getBoolean("isPaused", false);
         super.onCreate(savedInstanceState);
+        adaptivePerformanceController = new com.winlator.cmod.runtime.display.performance.AdaptivePerformanceController(this);
+        adaptivePerformanceController.start();
+        com.winlator.cmod.runtime.display.performance.Fsr4NpuCompatibility.Report fsr4Report =
+                com.winlator.cmod.runtime.display.performance.Fsr4NpuCompatibility.inspect(this);
+        Log.i("XServerDisplayActivity", fsr4Report.toLogString());
         startFrameGenThermalPolicy();
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
@@ -3569,6 +3581,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     @Override
     public void onResume() {
         super.onResume();
+        if (adaptivePerformanceController != null) adaptivePerformanceController.start();
         steamInputForeground = true;
         com.winlator.cmod.feature.stores.steam.service.GameSessionState.setInGame(this, true);
         applyPreferredRefreshRate();
@@ -3645,6 +3658,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         steamInputForeground = false;
         refreshSteamControllerInput();
         super.onPause();
+        if (adaptivePerformanceController != null) adaptivePerformanceController.stop();
         stopSystemFrameGenPolling();
         stopWaylandRendererPolling();
         if (systemFrameGenMonitor != null) systemFrameGenMonitor.stop();
@@ -5322,6 +5336,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     @Override
     protected void onDestroy() {
         stopFrameGenThermalPolicy();
+        if (adaptivePerformanceController != null) { adaptivePerformanceController.close(); adaptivePerformanceController = null; }
         stopSnapFrameDiagnosticLog();
         activityDestroyed.set(true);
         detachWaylandSession();
