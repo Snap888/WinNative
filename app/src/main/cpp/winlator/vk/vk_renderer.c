@@ -22,6 +22,7 @@
 #include <android/native_window_jni.h>
 #include <dlfcn.h>
 #include <jni.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -2653,9 +2654,31 @@ static VkExtent2D compute_sgsr1_source_extent(VkRenderer* r, const VkScene* s) {
         float scale = s->effects[0].param0;
         if (!(scale > 0.0f)) scale = 0.85f;
         if (scale < 0.25f) scale = 0.25f;
-        if (scale > 1.50f) scale = 1.50f;
+        if (scale > 6.0f) scale = 6.0f;
         source.width = (uint32_t)((float)source.width * scale + 0.5f);
         source.height = (uint32_t)((float)source.height * scale + 0.5f);
+
+        /* Keep the optional 600% ceiling within a mobile Vulkan target budget. */
+        const uint32_t max_dimension = 4096u;
+        const uint64_t max_pixels = 12000000ull;
+        double cap = 1.0;
+        if (source.width > max_dimension) {
+            double v = (double)max_dimension / (double)source.width;
+            if (v < cap) cap = v;
+        }
+        if (source.height > max_dimension) {
+            double v = (double)max_dimension / (double)source.height;
+            if (v < cap) cap = v;
+        }
+        uint64_t pixels = (uint64_t)source.width * (uint64_t)source.height;
+        if (pixels > max_pixels) {
+            double v = sqrt((double)max_pixels / (double)pixels);
+            if (v < cap) cap = v;
+        }
+        if (cap < 1.0) {
+            source.width = (uint32_t)((double)source.width * cap);
+            source.height = (uint32_t)((double)source.height * cap);
+        }
     }
     if (source.width < 1) source.width = 1;
     if (source.height < 1) source.height = 1;
