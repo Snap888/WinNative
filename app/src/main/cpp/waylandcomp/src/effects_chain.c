@@ -553,8 +553,11 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
      * CAS pass on the same upscaled frame: that amplifies ringing and turns fine textures
      * into pixel noise. Keep CAS available when FSR has no upscale work to do. */
     const int fsr_upscale = (spatial == 4 || spatial == 5);
-    const int nfx = effect_count(s) - ((fsr_upscale && cas_active(s)) ? 1 : 0)
-                    + ((fsr_upscale && !s->fxaa) ? 1 : 0);
+    /* FSR's EASU is already edge-adaptive. An automatic FXAA pass softens the
+     * reconstructed image and erases fine texture; keep FXAA strictly user-opt-in.
+     * DLS/CASLite/CAS are also excluded here because FSR owns the sharpening stage. */
+    const int nfx = effect_count(s) - (fsr_upscale
+                    ? (cas_active(s) + dls_active(s) + caslite_active(s)) : 0);
     const int resize = cw != scene_w || ch != scene_h;
     const int cubic_resize = s->scale_filter == 3 && resize && !spatial;
     /* Passes that write the ping-pong pair: the scaling/resize stage (if any) + the effects.
@@ -660,7 +663,7 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
          * Each writes the free ping-pong target; the one just read becomes free. */
         enum { FX_FXAA, FX_TOON, FX_COLOR, FX_CAS, FX_DLS, FX_CASLITE, FX_HDR, FX_NTSC, FX_CRT, FX_DEBAND };
         int order[10], n = 0;
-        if (s->fxaa || spatial == 4 || spatial == 5) order[n++] = FX_FXAA;
+        if (s->fxaa) order[n++] = FX_FXAA;
         if (s->toon) order[n++] = FX_TOON;
         if (s->color_on) order[n++] = FX_COLOR;
         if (cas_active(s) && !fsr_upscale) order[n++] = FX_CAS;
