@@ -630,7 +630,7 @@ vec3 sampleCASLite(vec2 uv) {
 void main() {
     vec3 color;
     if (pc.fsrStrength > 0.0) {
-        color = sampleLegacyFSR(vUV, pc.fsrStrength);
+        color = sampleLegacy50Edge(vUV, pc.fsrStrength, 8.0/255.0, 0.52, 0.86, 1.35, 2.75, 28.0, 64.0);
     } else if (pc.dlsEnabled != 0 || pc.casLiteEnabled != 0) {
         color = pc.casLiteEnabled != 0 ? sampleCASLite(vUV) : sampleDLS(vUV);
     } else if (pc.scaleFilter == 4) {
@@ -638,7 +638,7 @@ void main() {
     } else if (pc.scaleFilter == 5) {
         color = sampleLegacy50Edge(vUV, 0.5, 8.0/255.0, 0.52, 0.86, 1.35, 2.75, 28.0, 64.0);
     } else if (pc.scaleFilter == 6) {
-        color = sampleLegacyLanczos2(vUV);
+        color = sampleLegacyLanczos2(vUV);\n    } else if (pc.scaleFilter == 7) {\n        color = applyColorBoost(vUV, 0.5);
     } else if (pc.scaleFilter == 3) {
         color = sampleCatmullRom(vUV);
     } else {
