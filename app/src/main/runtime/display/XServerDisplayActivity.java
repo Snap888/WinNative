@@ -503,6 +503,11 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     private int frameGenMultiplier = 2;
     private int frameGenTargetRate = 0;
     private int frameGenFlowScale = 70;
+    /* PR #703 adaptation: reduce frame-generation workload only when Android reports
+     * sustained thermal pressure. The user's saved quality setting is never overwritten. */
+    private int frameGenThermalScalePercent = 100;
+    private android.os.PowerManager frameGenPowerManager;
+    private android.os.PowerManager.OnThermalStatusChangedListener frameGenThermalListener;
     private String frameGenCachePath = null;
     private float frameGenRefreshRate = 0f;
     private boolean disFrameGenEnabled = false;
@@ -979,6 +984,53 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
                 + " refreshRate=" + refreshRate);
     }
 
+    private int getThermalFrameGenFlowScale() {
+        return Math.max(25, Math.min(100, frameGenFlowScale * frameGenThermalScalePercent / 100));
+    }
+
+    private void updateFrameGenThermalPolicy(int status) {
+        int scale = 100;
+        if (status >= android.os.PowerManager.THERMAL_STATUS_CRITICAL) scale = 45;
+        else if (status >= android.os.PowerManager.THERMAL_STATUS_SEVERE) scale = 65;
+        else if (status >= android.os.PowerManager.THERMAL_STATUS_MODERATE) scale = 85;
+        if (scale == frameGenThermalScalePercent) return;
+        frameGenThermalScalePercent = scale;
+        Log.i("XServerDisplayActivity", "Frame generation thermal policy: status="
+                + status + " workloadScale=" + scale + "%");
+        applyWaylandFrameGeneration();
+        if (!waylandMode && xServerView != null) {
+            VulkanRenderer renderer = xServerView.getRenderer();
+            if (renderer != null && (frameGenEnabled || snapFrameGenEnabled)) {
+                renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate,
+                        getThermalFrameGenFlowScale());
+            }
+        }
+    }
+
+    private void startFrameGenThermalPolicy() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return;
+        frameGenPowerManager = getSystemService(android.os.PowerManager.class);
+        if (frameGenPowerManager == null) return;
+        frameGenThermalListener = status -> runOnUiThread(() -> updateFrameGenThermalPolicy(status));
+        try {
+            frameGenPowerManager.addThermalStatusListener(getMainExecutor(), frameGenThermalListener);
+            updateFrameGenThermalPolicy(frameGenPowerManager.getCurrentThermalStatus());
+        } catch (Throwable t) {
+            Log.w("XServerDisplayActivity", "Thermal frame-generation policy unavailable", t);
+            frameGenThermalListener = null;
+        }
+    }
+
+    private void stopFrameGenThermalPolicy() {
+        if (frameGenPowerManager != null && frameGenThermalListener != null
+                && android.os.Build.VERSION.SDK_INT >= 29) {
+            try { frameGenPowerManager.removeThermalStatusListener(frameGenThermalListener); }
+            catch (Throwable ignored) {}
+        }
+        frameGenThermalListener = null;
+        frameGenPowerManager = null;
+    }
+
     /* The Wayland compositor hosts the engines itself, so it is armed from the same fields the
      * X11 renderer is given; the setters are stores its thread picks up on its next frame. */
     private void applyWaylandFrameGeneration() {
@@ -991,7 +1043,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         if (snapFrameGenEnabled) {
             WaylandCompositor.nativeSetFrameGenEngine(WaylandCompositor.ENGINE_SNAPFRAME);
             WaylandCompositor.nativeSetEngineTuning(0, frameGenTargetRate);
-            WaylandCompositor.nativeSetFrameGenTuning(frameGenFlowScale / 100f, frameGenRefreshRate);
+            WaylandCompositor.nativeSetFrameGenTuning(getThermalFrameGenFlowScale() / 100f, frameGenRefreshRate);
             WaylandCompositor.nativeSetFrameGenArmed(true, frameGenMultiplier);
         } else if (frameGenEnabled && frameGenCachePath != null) {
             WaylandCompositor.nativeSetLsfgCachePath(frameGenCachePath);
@@ -2003,6 +2055,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     public void onCreate(Bundle savedInstanceState) {
         if (savedInstanceState != null) isPaused = savedInstanceState.getBoolean("isPaused", false);
         super.onCreate(savedInstanceState);
+        startFrameGenThermalPolicy();
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
 
@@ -5268,6 +5321,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
 
     @Override
     protected void onDestroy() {
+        stopFrameGenThermalPolicy();
         stopSnapFrameDiagnosticLog();
         activityDestroyed.set(true);
         detachWaylandSession();
