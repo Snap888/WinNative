@@ -130,8 +130,11 @@ static const char *scaling_name(int m) {
 }
 static int spatial_mode(int m) { return (m >= 3 && m <= 8) || m == 9; }
 static int cas_active(const struct fx_settings *s) { return s->cas_on && s->cas_pct > 0; }
+/* Sharpening is a single budget, not three stacked filters. CAS wins, then DLS, then CASLite. */
+static int dls_active(const struct fx_settings *s) { return !cas_active(s) && s->dls_on && s->dls_pct > 0; }
+static int caslite_active(const struct fx_settings *s) { return !cas_active(s) && !dls_active(s) && s->caslite_on && s->caslite_pct > 0; }
 static int effect_count(const struct fx_settings *s) {
-    return s->fxaa + s->toon + s->color_on + cas_active(s) + (s->dls_on && s->dls_pct > 0) + (s->caslite_on && s->caslite_pct > 0) + s->hdr_on + s->ntsc + s->crt + s->deband_on;
+    return s->fxaa + s->toon + s->color_on + cas_active(s) + dls_active(s) + caslite_active(s) + s->hdr_on + s->ntsc + s->crt + s->deband_on;
 }
 
 static void log_settings(const struct fx_settings *s) {
@@ -144,9 +147,9 @@ static void log_settings(const struct fx_settings *s) {
     n = snprintf(line, sizeof(line), "scaling=%s, scale-filter=%d", scaling_name(s->scaling), s->scale_filter);
     if (spatial_mode(s->scaling)) n += snprintf(line + n, sizeof(line) - n, " %d%%", s->sharp_pct);
     if (cas_active(s)) n += snprintf(line + n, sizeof(line) - n, ", CAS on %d%%", s->cas_pct);
-    if (s->dls_on && s->dls_pct > 0) n += snprintf(line + n, sizeof(line) - n, ", DLS on %d%%", s->dls_pct);
-    if (s->caslite_on && s->caslite_pct > 0) n += snprintf(line + n, sizeof(line) - n, ", CASLite on %d%%", s->caslite_pct);
-    else n += snprintf(line + n, sizeof(line) - n, ", CAS off");
+    if (dls_active(s)) n += snprintf(line + n, sizeof(line) - n, ", DLS on %d%%", s->dls_pct);
+    if (caslite_active(s)) n += snprintf(line + n, sizeof(line) - n, ", CASLite on %d%%", s->caslite_pct);
+    if (!cas_active(s) && !dls_active(s) && !caslite_active(s)) n += snprintf(line + n, sizeof(line) - n, ", CAS off");
     n += snprintf(line + n, sizeof(line) - n, ", Look=\"%s\"", s->look);
     if (s->color_on)
         n += snprintf(line + n, sizeof(line) - n, ", colour b=%+.0f c=%+.0f g=%.2f s=%.0f%%",
@@ -603,7 +606,7 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
                 e.outW = (float)cw; e.outH = (float)ch;
                 pass(cmd, g_pipe[P_EASU], &g_mid, g_scene.ds, &e, sizeof(e));
                 SET_NDC(r);
-                rcas_con(&r, sharp01);
+                rcas_con(&r, clampf(sharp01, 0.0f, 0.25f));
                 r.outW = (float)cw; r.outH = (float)ch;
                 pass(cmd, g_pipe[P_RCAS], dst, g_mid.ds, &r, sizeof(r));
             }
@@ -655,8 +658,8 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
         if (s->toon) order[n++] = FX_TOON;
         if (s->color_on) order[n++] = FX_COLOR;
         if (cas_active(s)) order[n++] = FX_CAS;
-        if (s->dls_on && s->dls_pct > 0) order[n++] = FX_DLS;
-        if (s->caslite_on && s->caslite_pct > 0) order[n++] = FX_CASLITE;
+        if (dls_active(s) && spatial != 4 && spatial != 5) order[n++] = FX_DLS;
+        if (caslite_active(s) && spatial != 4 && spatial != 5) order[n++] = FX_CASLITE;
         if (s->hdr_on) order[n++] = FX_HDR;
         if (s->ntsc) order[n++] = FX_NTSC;
         if (s->crt) order[n++] = FX_CRT;
