@@ -2431,26 +2431,18 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
     VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &r->quad_vbo, &offset);
 
-    int dls_enabled = 0, caslite_enabled = 0, fsr_active = 0;
-    float dls_strength = 0.0f, caslite_strength = 0.0f, fsr_strength = 0.0f;
+    float fsr_strength = 0.0f;
     for (uint32_t i = 0; i < s->effect_count; i++) {
         const VkEffectSlot* effect = &s->effects[i];
         if (effect->type == VK_EFFECT_FSR) {
-            fsr_active = 1;
             fsr_strength = effect->param1;
-        } else if (effect->type == VK_EFFECT_DLS && effect->param0 > 0.0f) {
-            dls_enabled = 1;
-            dls_strength = effect->param0;
-        } else if (effect->type == VK_EFFECT_CASLITE && effect->param0 > 0.0f) {
-            caslite_enabled = 1;
-            caslite_strength = effect->param0;
+            break;
         }
     }
 
-    /* Legacy 5.0 FSR is applied directly to each original drawable buffer below.
-     * DLS/CASLite are mutually exclusive with it to avoid stacking sharpeners. */
-    if (fsr_active || dls_enabled) caslite_enabled = 0;
-    if (fsr_active) dls_enabled = 0;
+    /* FSR samples each original drawable buffer. DLS/CASLite are deliberately
+     * deferred to their own post-effect pipelines, where they consume the
+     * reconstructed frame instead of being silently suppressed here. */
 
     for (uint32_t i = 0; i < s->window_count; i++) {
         const VkRenderableWindow* w = &s->windows[i];
@@ -2466,8 +2458,8 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
         push_window_constants(cmd, r->pipelines.window_layout, pre_xf,
                               (float)view_w, (float)view_h,
                               w->u0, w->v0, w->u1, w->v1, s->swap_rb,
-                              r->scale_filter, dls_enabled, dls_strength,
-                              caslite_enabled, caslite_strength, fsr_strength,
+                              r->scale_filter, 0, 0.0f,
+                              0, 0.0f, fsr_strength,
                               r->legacy_profile, r->legacy_profile_strength);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 r->pipelines.window_layout, 0, 1, &w->texture->descriptor_set,
@@ -2504,10 +2496,9 @@ static void run_effect(VkRenderer* r, VkCommandBuffer cmd, VkEffectSlot* eff,
                        VkDescriptorSet src_set, uint32_t target_w, uint32_t target_h,
                        bool offscreen) {
     VkPipeline pipe = VK_NULL_HANDLE;
-    if (eff->type == VK_EFFECT_DLS || eff->type == VK_EFFECT_CASLITE) {
-        /* These effects are evaluated in window.frag at source-texture resolution. */
-        pipe = offscreen ? r->pipelines.offscreen_blit_pipeline : r->pipelines.blit_pipeline;
-    } else if ((uint32_t)eff->type < VK_EFFECT_COUNT) {
+    if ((uint32_t)eff->type < VK_EFFECT_COUNT) {
+        /* DLS/CASLite have dedicated pipelines too: run them as real passes after
+         * FSR so their strength parameter acts on the reconstructed image. */
         pipe = offscreen ? r->pipelines.offscreen_effect_pipelines[eff->type]
                          : r->pipelines.effect_pipelines[eff->type];
     }
