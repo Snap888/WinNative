@@ -549,7 +549,7 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
     const int upscaling = cw > scene_w || ch > scene_h;
     int spatial = 0;
     if (spatial_mode(s->scaling) && (s->scaling == 6 || s->scaling == 9 || upscaling)) spatial = s->scaling;
-    const int nfx = effect_count(s);
+    const int nfx = effect_count(s) + (((s->scaling == 4 || s->scaling == 5) && !s->fxaa) ? 1 : 0);
     const int resize = cw != scene_w || ch != scene_h;
     const int cubic_resize = s->scale_filter == 3 && resize && !spatial;
     /* Passes that write the ping-pong pair: the scaling/resize stage (if any) + the effects.
