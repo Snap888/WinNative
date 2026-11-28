@@ -2422,11 +2422,13 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
     VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &r->quad_vbo, &offset);
 
-    int dls_enabled = 0, caslite_enabled = 0;
+    int dls_enabled = 0, caslite_enabled = 0, fsr_active = 0;
     float dls_strength = 0.0f, caslite_strength = 0.0f;
     for (uint32_t i = 0; i < s->effect_count; i++) {
         const VkEffectSlot* effect = &s->effects[i];
-        if (effect->type == VK_EFFECT_DLS && effect->param0 > 0.0f) {
+        if (effect->type == VK_EFFECT_FSR) {
+            fsr_active = 1;
+        } else if (effect->type == VK_EFFECT_DLS && effect->param0 > 0.0f) {
             dls_enabled = 1;
             dls_strength = effect->param0;
         } else if (effect->type == VK_EFFECT_CASLITE && effect->param0 > 0.0f) {
@@ -2434,6 +2436,11 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
             caslite_strength = effect->param0;
         }
     }
+
+    /* FSR already performs EASU + RCAS; don't sharpen its input a second time.
+     * Outside FSR, keep only one source-space sharpener active. */
+    if (fsr_active || dls_enabled) caslite_enabled = 0;
+    if (fsr_active) dls_enabled = 0;
 
     for (uint32_t i = 0; i < s->window_count; i++) {
         const VkRenderableWindow* w = &s->windows[i];
@@ -2569,8 +2576,10 @@ static void fsr_build_easu_constants(struct FsrEasuPush* pc,
 
 static void fsr_build_rcas_constants(struct FsrRcasPush* pc,
                                      float sharpness, uint32_t out_w, uint32_t out_h) {
+    /* Keep RCAS deliberately restrained: DLS/CASLite are source-space filters and
+     * must not be stacked with FSR's own edge sharpening. */
     if (sharpness < 0.0f) sharpness = 0.0f;
-    if (sharpness > 1.0f) sharpness = 1.0f;
+    if (sharpness > 0.25f) sharpness = 0.25f;
     pc->ndc[0] = -1.0f; pc->ndc[1] = -1.0f;
     pc->ndc[2] = 1.0f; pc->ndc[3] = 1.0f;
     pc->con[0] = fsr_pack_float(sharpness);
