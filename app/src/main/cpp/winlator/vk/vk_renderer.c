@@ -2442,8 +2442,8 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
         }
     }
 
-    /* FSR already performs EASU + RCAS; don't sharpen its input a second time.
-     * Outside FSR, keep only one source-space sharpener active. */
+    /* Legacy 5.0 FSR is applied directly to each original drawable buffer below.
+     * DLS/CASLite are mutually exclusive with it to avoid stacking sharpeners. */
     if (fsr_active || dls_enabled) caslite_enabled = 0;
     if (fsr_active) dls_enabled = 0;
 
@@ -2486,7 +2486,7 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
         push_window_constants(cmd, r->pipelines.window_layout, pre_xf,
                               (float)view_w, (float)view_h,
                               0.0f, 0.0f, 1.0f, 1.0f, false,
-                              0, 0, 0.0f, 0, 0.0f);
+                              0, 0, 0.0f, 0, 0.0f, 0.0f);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 r->pipelines.window_layout, 0, 1,
                                 &s->cursor_texture->descriptor_set, 0, NULL);
