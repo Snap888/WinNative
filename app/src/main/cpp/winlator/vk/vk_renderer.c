@@ -2292,7 +2292,8 @@ static void push_window_constants(VkCommandBuffer cmd, VkPipelineLayout layout,
                                   float u0, float v0, float u1, float v1,
                                   bool swap_rb, int scale_filter,
                                   int dls_enabled, float dls_strength,
-                                  int caslite_enabled, float caslite_strength) {
+                                  int caslite_enabled, float caslite_strength,
+                                  float fsr_strength) {
     struct {
         float xform[6];
         float view_size[2];
@@ -2303,6 +2304,7 @@ static void push_window_constants(VkCommandBuffer cmd, VkPipelineLayout layout,
         float dls_strength;
         int32_t caslite_enabled;
         float caslite_strength;
+        float fsr_strength;
     } pc;
     memcpy(pc.xform, xform, sizeof(pc.xform));
     pc.view_size[0] = view_w;
@@ -2317,6 +2319,7 @@ static void push_window_constants(VkCommandBuffer cmd, VkPipelineLayout layout,
     pc.dls_strength = dls_strength;
     pc.caslite_enabled = caslite_enabled ? 1 : 0;
     pc.caslite_strength = caslite_strength;
+    pc.fsr_strength = fsr_strength;
     vkCmdPushConstants(cmd, layout,
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                        0, sizeof(pc), &pc);
@@ -2424,11 +2427,12 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
     vkCmdBindVertexBuffers(cmd, 0, 1, &r->quad_vbo, &offset);
 
     int dls_enabled = 0, caslite_enabled = 0, fsr_active = 0;
-    float dls_strength = 0.0f, caslite_strength = 0.0f;
+    float dls_strength = 0.0f, caslite_strength = 0.0f, fsr_strength = 0.0f;
     for (uint32_t i = 0; i < s->effect_count; i++) {
         const VkEffectSlot* effect = &s->effects[i];
         if (effect->type == VK_EFFECT_FSR) {
             fsr_active = 1;
+            fsr_strength = effect->param1;
         } else if (effect->type == VK_EFFECT_DLS && effect->param0 > 0.0f) {
             dls_enabled = 1;
             dls_strength = effect->param0;
@@ -2458,7 +2462,7 @@ static void draw_scene_pass(VkRenderer* r, VkCommandBuffer cmd, const VkScene* s
                               (float)view_w, (float)view_h,
                               w->u0, w->v0, w->u1, w->v1, s->swap_rb,
                               r->scale_filter, dls_enabled, dls_strength,
-                              caslite_enabled, caslite_strength);
+                              caslite_enabled, caslite_strength, fsr_strength);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 r->pipelines.window_layout, 0, 1, &w->texture->descriptor_set,
                                 0, NULL);
@@ -3182,7 +3186,7 @@ static bool record_and_submit_frame(VkRenderer* r) {
                     easu_target->descriptor_set, easu_target->width, easu_target->height,
                     rcas_last ? final_extent.width : rcas_target->width,
                     rcas_last ? final_extent.height : rcas_target->height,
-                    false, eff->param1);
+                    false, 0.0f);
                 vkCmdEndRenderPass(f->cmd);
 
                 if (!rcas_last) {
