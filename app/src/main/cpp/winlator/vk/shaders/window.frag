@@ -14,6 +14,7 @@ layout(push_constant) uniform PC {
     float dlsStrength;
     int casLiteEnabled;
     float casLiteStrength;
+    float fsrStrength;
 } pc;
 
 float luma709(vec3 c) {
@@ -74,6 +75,27 @@ vec3 sampleFilteredSource(vec2 uv) {
     return pc.scaleFilter == 3 ? sampleCatmullRom(uv) : sampleSource(uv);
 }
 
+
+// Legacy WinNative 5.0 edge-adaptive FSR filter. The descriptor is the
+// original drawable buffer (not the composed/offscreen render target).
+vec3 sampleLegacyFSR(vec2 uv, float sharp) {
+    vec2 texel = 1.0 / vec2(max(textureSize(srcTexture, 0), ivec2(1)));
+    vec3 c = sampleSource(uv);
+    vec3 t = sampleSource(uv + vec2(0.0, -texel.y));
+    vec3 b = sampleSource(uv + vec2(0.0,  texel.y));
+    vec3 l = sampleSource(uv + vec2(-texel.x, 0.0));
+    vec3 r = sampleSource(uv + vec2( texel.x, 0.0));
+
+    vec3 mnRGB = min(c, min(min(t, b), min(l, r)));
+    vec3 mxRGB = max(c, max(max(t, b), max(l, r)));
+    vec3 num = min(mnRGB, 1.0 - mxRGB);
+    vec3 denom = mxRGB;
+    vec3 wRGB = sqrt(clamp(num / max(denom, vec3(1.0e-4)), 0.0, 1.0));
+    float w = (wRGB.r + wRGB.g + wRGB.b) * (1.0 / 3.0);
+    float lobe = w * mix(-0.125, -0.200, clamp(sharp, 0.0, 1.0));
+    return clamp((lobe * (t + b + l + r) + c) / (1.0 + 4.0 * lobe), 0.0, 1.0);
+}
+
 // Match the Wint 5.0 source-space DLS kernel.
 vec3 sampleDLS(vec2 uv) {
     vec2 texel = 1.0 / vec2(max(textureSize(srcTexture, 0), ivec2(1)));
@@ -117,7 +139,9 @@ vec3 sampleCASLite(vec2 uv) {
 
 void main() {
     vec3 color;
-    if (pc.dlsEnabled != 0 || pc.casLiteEnabled != 0) {
+    if (pc.fsrStrength > 0.0) {
+        color = sampleLegacyFSR(vUV, pc.fsrStrength);
+    } else if (pc.dlsEnabled != 0 || pc.casLiteEnabled != 0) {
         color = pc.casLiteEnabled != 0 ? sampleCASLite(vUV) : sampleDLS(vUV);
     } else if (pc.scaleFilter == 3) {
         color = sampleCatmullRom(vUV);
