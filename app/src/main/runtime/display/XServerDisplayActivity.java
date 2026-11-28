@@ -969,6 +969,12 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
 
         if (!frameGenEnabled || frameGenCachePath == null) {
             renderer.setFrameGenerationEnabled(false);
+            if (adaptivePerformanceController != null) {
+                android.view.Display display = getDisplayCompat();
+                float hz = display != null ? display.getRefreshRate() : 60f;
+                adaptivePerformanceController.setTargetFrameRate(hz,
+                        snapFrameGenEnabled ? frameGenMultiplier : 1);
+            }
             syncFrameGenerationHud();
             return;
         }
@@ -1044,7 +1050,9 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
                 android.view.Display display = getWindowManager().getDefaultDisplay();
                 targetRefresh = display != null ? display.getRefreshRate() : 60f;
             }
-            adaptivePerformanceController.setTargetFrameRate(targetRefresh, frameGenMultiplier);
+            int activeMultiplier = (snapFrameGenEnabled || frameGenEnabled || disFrameGenEnabled)
+                    ? frameGenMultiplier : 1;
+            adaptivePerformanceController.setTargetFrameRate(targetRefresh, activeMultiplier);
         }
         WaylandCompositor.nativeSetSnapFrameCandidateReconstruction(snapFrameCandidateMode);
         WaylandCompositor.nativeSetSnapFrameAiMode(snapFrameAiMode);
@@ -1370,6 +1378,12 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         renderer.setSnapFrameCandidateReconstruction(snapFrameCandidateMode);
         renderer.setSnapFrameAiMode(snapFrameAiMode);
         if (snapFrameGenEnabled) {
+            if (adaptivePerformanceController != null) {
+                android.view.Display display = getDisplayCompat();
+                float hz = frameGenRefreshRate > 0f ? frameGenRefreshRate
+                        : (display != null ? display.getRefreshRate() : 60f);
+                adaptivePerformanceController.setTargetFrameRate(hz, frameGenMultiplier);
+            }
             renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate, getThermalFrameGenFlowScale());
             renderer.setFrameGenerationRefreshRate(frameGenRefreshRate);
             Log.i("XServerDisplayActivity", "SnapFrame X11 requested multiplier=" + frameGenMultiplier
