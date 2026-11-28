@@ -31,7 +31,14 @@ public final class AdaptivePerformanceController implements AutoCloseable {
             hintSession = hintManager.createHintSession(new int[]{Process.myTid()}, targetDurationNs);
             if (hintSession == null) return;
             metricsListener = (window, metrics, dropCount) -> {
-                long actual = metrics.getMetric(FrameMetrics.TOTAL_DURATION);
+                // Report measured app-thread work, not TOTAL_DURATION (which also includes
+                // GPU/compositor waiting and would mislead the CPU scheduler).
+                long actual = metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION)
+                        + metrics.getMetric(FrameMetrics.ANIMATION_DURATION)
+                        + metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION)
+                        + metrics.getMetric(FrameMetrics.DRAW_DURATION)
+                        + metrics.getMetric(FrameMetrics.SYNC_DURATION)
+                        + metrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION);
                 PerformanceHintManager.Session session = hintSession;
                 if (session != null && actual > 0L) {
                     try { session.reportActualWorkDuration(actual); }
