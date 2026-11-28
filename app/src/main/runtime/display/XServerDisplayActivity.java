@@ -506,6 +506,8 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     /* PR #703 adaptation: reduce frame-generation workload only when Android reports
      * sustained thermal pressure. The user's saved quality setting is never overwritten. */
     private int frameGenThermalScalePercent = 100;
+    private int thermalCpuBudgetPercent = 100;
+    private int thermalNpuBudgetPercent = 100;
     private android.os.PowerManager frameGenPowerManager;
     private android.os.PowerManager.OnThermalStatusChangedListener frameGenThermalListener;
     private com.winlator.cmod.runtime.display.performance.AdaptivePerformanceController adaptivePerformanceController;
@@ -997,19 +999,24 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
     }
 
     private void updateFrameGenThermalPolicy(int status) {
-        int scale = 100;
-        if (status >= android.os.PowerManager.THERMAL_STATUS_CRITICAL) scale = 45;
-        else if (status >= android.os.PowerManager.THERMAL_STATUS_SEVERE) scale = 65;
-        else if (status >= android.os.PowerManager.THERMAL_STATUS_MODERATE) scale = 85;
-        if (scale == frameGenThermalScalePercent) return;
-        frameGenThermalScalePercent = scale;
+        com.winlator.cmod.runtime.display.performance.ThermalPerformancePolicy.Budget budget =
+                com.winlator.cmod.runtime.display.performance.ThermalPerformancePolicy.forStatus(status);
+        boolean gpuBudgetChanged = budget.gpuPercent != frameGenThermalScalePercent;
+        frameGenThermalScalePercent = budget.gpuPercent;
+        thermalCpuBudgetPercent = budget.cpuPercent;
+        thermalNpuBudgetPercent = budget.npuPercent;
         if (adaptivePerformanceController != null) adaptivePerformanceController.setThermalStatus(status);
-        Log.i("XServerDisplayActivity", "Frame generation thermal policy: status="
-                + status + " workloadScale=" + scale + "%");
+        String message = "Thermal workload policy: status=" + status + " " + budget
+                + " frameGenFlow=" + getThermalFrameGenFlowScale() + "%";
+        Log.i("XServerDisplayActivity", message);
+        if (waylandMode) {
+            try { WaylandCompositor.nativeLogPerf(message); } catch (Throwable ignored) {}
+        }
+        if (!gpuBudgetChanged) return;
         applyWaylandFrameGeneration();
         if (!waylandMode && xServerView != null) {
             VulkanRenderer renderer = xServerView.getRenderer();
-            if (renderer != null && (frameGenEnabled || snapFrameGenEnabled)) {
+            if (renderer != null && (frameGenEnabled || snapFrameGenEnabled || disFrameGenEnabled)) {
                 renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate,
                         getThermalFrameGenFlowScale());
             }
