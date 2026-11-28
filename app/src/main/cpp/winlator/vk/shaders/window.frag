@@ -138,6 +138,13 @@ vec3 sampleLegacyLanczos2(vec2 uv){
 }
 
 vec4 profileTex(vec2 uv) {
+    /* Profiles are the next stage after the per-drawable 5.0 FSR reconstruction.
+     * When FSR is active, every profile tap must sample that reconstructed source,
+     * not jump back to the untouched drawable and overwrite the FSR result. */
+    if (pc.fsrStrength > 0.0) {
+        return vec4(sampleLegacy50Edge(uv, pc.fsrStrength, 8.0/255.0,
+                                      0.52, 0.86, 1.35, 2.75, 28.0, 64.0), 1.0);
+    }
     ivec2 size = max(textureSize(srcTexture, 0), ivec2(1));
     return texture(srcTexture, clampSourceUv(uv, size));
 }
