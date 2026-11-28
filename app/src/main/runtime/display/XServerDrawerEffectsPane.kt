@@ -259,9 +259,9 @@ internal fun ScreenEffectsPaneContent(
                                 label = "Render scale",
                                 valueText = "${state.fsrRenderScale}%",
                                 value = state.fsrRenderScale.toFloat(),
-                                valueRange = 25f..150f,
-                                steps = 124,
-                                onValueChange = { listener.onFSRRenderScaleChanged(it.roundToInt().coerceIn(25, 150)) },
+                                valueRange = 25f..600f,
+                                steps = 574,
+                                onValueChange = { listener.onFSRRenderScaleChanged(it.roundToInt().coerceIn(25, 600)) },
                             )
                             NavSliderRow(
                                 label = "RCAS sharpness",
@@ -298,9 +298,9 @@ internal fun ScreenEffectsPaneContent(
                                 label = "Render scale",
                                 valueText = "${state.anrRenderScale}%",
                                 value = state.anrRenderScale.toFloat(),
-                                valueRange = 25f..150f,
-                                steps = 124,
-                                onValueChange = { listener.onANRRenderScaleChanged(it.roundToInt().coerceIn(25, 150)) },
+                                valueRange = 25f..600f,
+                                steps = 574,
+                                onValueChange = { listener.onANRRenderScaleChanged(it.roundToInt().coerceIn(25, 600)) },
                             )
                             NavSliderRow(
                                 label = "Edge sharpness",
