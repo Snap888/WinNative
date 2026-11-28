@@ -148,6 +148,9 @@ public class EnvVarsView extends FrameLayout {
     {"WINE_DO_NOT_CREATE_DXGI_DEVICE_MANAGER", "CHECKBOX", "0", "1"},
     {"WINE_NEW_MEDIASOURCE", "CHECKBOX", "0", "1"},
     {"WINE_LARGE_ADDRESS_AWARE", "CHECKBOX", "0", "1"},
+    // Winlator 5.0 / Wine fullscreen FSR compatibility controls.
+    {"WINE_FULLSCREEN_FSR", "CHECKBOX", "0", "1"},
+    {"WINE_FULLSCREEN_FSR_STRENGTH", "SELECT", "1", "2", "3", "4", "5"},
     {"VKD3D_SHADER_MODEL", "SELECT_CUSTOM", "6_9", "6_6", "6_0", "5_0"},
     {"WINEDLLOVERRIDES", "TEXT"},
     {"GALLIUM_HUD", "SELECT_MULTIPLE", "simple", "fps", "frametime"},
