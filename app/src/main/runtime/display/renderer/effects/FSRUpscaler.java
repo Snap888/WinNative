@@ -2,8 +2,8 @@ package com.winlator.cmod.runtime.display.renderer.effects;
 
 /** AMD FidelityFX Super Resolution 1 spatial upscaler (EASU + RCAS). */
 public final class FSRUpscaler extends Effect {
-    private float renderScale = 0.67f;
-    private float sharpness = 0.25f;
+    private float renderScale = 0.85f;
+    private float sharpness = 0.10f;
 
     public void setRenderScale(float value) {
         renderScale = Math.max(0.25f, Math.min(1.5f, value));
