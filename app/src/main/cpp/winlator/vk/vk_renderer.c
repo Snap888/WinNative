@@ -2634,23 +2634,9 @@ static void wait_inflight_frames(VkRenderer* r) {
 // SGSR1 upscales the actual X/DRI3 source; ratio changes take effect after restart.
 static VkExtent2D compute_sgsr1_source_extent(VkRenderer* r, const VkScene* s) {
     VkExtent2D out = r->swapchain_extent;
-    if (out.width == 0 || out.height == 0) return out;
-
-    /* FSR's render-scale parameter controls the actual source image size. Keep
-     * this an upscale path (25..100% of output); values above 100% are clamped
-     * to native output rather than allocating an oversized intermediate. */
-    if (s->effect_count > 0 && s->effects[0].type == VK_EFFECT_FSR) {
-        float scale = s->effects[0].param0;
-        if (!(scale >= 0.25f)) scale = 0.67f;
-        if (scale > 1.0f) scale = 1.0f;
-        uint32_t w = (uint32_t)((float)out.width * scale + 0.5f);
-        uint32_t h = (uint32_t)((float)out.height * scale + 0.5f);
-        if (w < 1) w = 1;
-        if (h < 1) h = 1;
-        return (VkExtent2D){w, h};
+    if (out.width == 0 || out.height == 0 || s->screen_width == 0 || s->screen_height == 0) {
+        return out;
     }
-
-    if (s->screen_width == 0 || s->screen_height == 0) return out;
 
     // Cap SGSR1's source at the X screen so oversized DRI3 buffers do not undo scaling.
     uint32_t source_w = s->source_width > 0 && s->source_width < s->screen_width
