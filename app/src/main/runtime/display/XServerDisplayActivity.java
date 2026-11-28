@@ -7250,7 +7250,8 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             fx.setStrength(casLiteStrength / 100.0f); composer.addEffect(fx);
         }
 
-        // Winlator 5.0 profiles are evaluated per drawable from its original texture.\n        renderer.setLegacyProfile(colorProfile, 0.5f);
+        // Winlator 5.0 profiles are evaluated per drawable from its original texture.
+        renderer.setLegacyProfile(colorProfile, 0.5f);
 
         if (vividEnabled) {
             VividEffect vivid = new VividEffect();
