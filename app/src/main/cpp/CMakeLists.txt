@@ -205,6 +205,7 @@ target_link_libraries(winlator
         wfg
         snapframe_vk
         fsr4qnn
+        m
         log
         android
         mediandk
