@@ -38,7 +38,7 @@ public final class Fsr4NpuCompatibility {
     }
 
     public static Report inspect(Context context) {
-        String soc = Build.SOC_MODEL == null ? "" : Build.SOC_MODEL.trim();
+        String soc = Build.VERSION.SDK_INT >= 31 && Build.SOC_MODEL != null ? Build.SOC_MODEL.trim() : "";
         String maker = (Build.MANUFACTURER == null ? "" : Build.MANUFACTURER).toLowerCase(Locale.ROOT);
         boolean qualcomm = maker.contains("qualcomm") || soc.toUpperCase(Locale.ROOT).startsWith("SM");
         File lib = new File(context.getApplicationInfo().nativeLibraryDir);
