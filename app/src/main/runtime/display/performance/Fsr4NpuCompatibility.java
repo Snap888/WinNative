@@ -2,84 +2,63 @@ package com.winlator.cmod.runtime.display.performance;
 
 import android.content.Context;
 import android.os.Build;
+import android.util.Log;
 import org.json.JSONObject;
 import java.io.File;
 import java.io.FileInputStream;
 import java.security.MessageDigest;
 import java.util.Locale;
 
-/**
- * Conservative FSR4 gate. AMD's official FSR Upscaling 4 runtime is GPU/driver gated for AMD
- * Radeon hardware; QNN availability alone does not turn an AMD model into a Qualcomm NPU model.
- */
+/** QNN/HTP compatibility gate. SM8550 is HTP v73; HTP v81 binaries are rejected. */
 public final class Fsr4NpuCompatibility {
-    private static final String MODEL_DIR = "fsr4-npu";
+    private static final String MODEL_DIR="fsr4-npu";
+    private static final String SR_MODEL="fsr4_sr_v73.bin";
+    private static final String FG_MODEL="fsr4_mlfg_v73.bin";
     private Fsr4NpuCompatibility() {}
-
     public static final class Report {
-        public final String soc, modelPath, reason;
-        public final boolean qualcommNpuFamily, qnnRuntimePresent, modelPresent,
-                modelManifestValid, amdRuntimeHardwareSupported;
-        Report(String soc, boolean qnnFamily, boolean qnn, boolean model, boolean manifest,
-               boolean amd, String path, String reason) {
-            this.soc=soc; qualcommNpuFamily=qnnFamily; qnnRuntimePresent=qnn;
-            modelPresent=model; modelManifestValid=manifest; amdRuntimeHardwareSupported=amd;
-            modelPath=path; this.reason=reason;
+        public final String soc,modelPath,reason,qnnProbe;
+        public final boolean htpV73Target,qnnRuntimePresent,srModelPresent,fgModelPresent,modelManifestValid;
+        Report(String s,boolean t,boolean q,boolean sr,boolean fg,boolean m,String p,String qp,String r){
+            soc=s;htpV73Target=t;qnnRuntimePresent=q;srModelPresent=sr;fgModelPresent=fg;
+            modelManifestValid=m;modelPath=p;qnnProbe=qp;reason=r;
         }
-        public boolean canEnableFsr4Npu() {
-            return amdRuntimeHardwareSupported && modelPresent && modelManifestValid;
-        }
-        public String toLogString() {
-            return "FSR4-NPU capability: soc=" + soc + " QualcommNPU=" + qualcommNpuFamily
-                    + " QNNRuntime=" + qnnRuntimePresent + " model=" + modelPresent
-                    + " manifest=" + modelManifestValid + " AMDHardware=" + amdRuntimeHardwareSupported
-                    + " enabled=" + canEnableFsr4Npu() + " reason=" + reason;
-        }
+        public boolean canEnableFsr4Npu(){return htpV73Target&&qnnRuntimePresent&&srModelPresent&&fgModelPresent&&modelManifestValid;}
+        public String toLogString(){return "FSR4-NPU capability: soc="+soc+" HTPv73Target="+htpV73Target
+            +" QNNRuntime="+qnnRuntimePresent+" SRModel="+srModelPresent+" MLFGModel="+fgModelPresent
+            +" manifest="+modelManifestValid+" enabled="+canEnableFsr4Npu()+" reason="+reason+" qnnProbe="+qnnProbe;}
     }
-
-    public static Report inspect(Context context) {
-        String soc = Build.VERSION.SDK_INT >= 31 && Build.SOC_MODEL != null ? Build.SOC_MODEL.trim() : "";
-        String maker = (Build.MANUFACTURER == null ? "" : Build.MANUFACTURER).toLowerCase(Locale.ROOT);
-        boolean qualcomm = maker.contains("qualcomm") || soc.toUpperCase(Locale.ROOT).startsWith("SM");
-        File lib = new File(context.getApplicationInfo().nativeLibraryDir);
-        boolean qnn = new File(lib, "libQnnHtp.so").isFile() && new File(lib, "libQnnSystem.so").isFile();
-        File dir = new File(context.getFilesDir(), MODEL_DIR);
-        File model = new File(dir, "fsr4_qnn.bin");
-        File manifest = new File(dir, "manifest.json");
-        boolean modelPresent = model.isFile() && model.length() > 0;
-        boolean manifestValid = false;
-        if (modelPresent && manifest.isFile()) {
-            try (FileInputStream in = new FileInputStream(manifest)) {
-                byte[] bytes = new byte[(int)Math.min(manifest.length(), 64 * 1024)];
-                int n = in.read(bytes);
-                JSONObject json = new JSONObject(new String(bytes, 0, Math.max(0, n), java.nio.charset.StandardCharsets.UTF_8));
-                String backend=json.optString("backend", ""), technology=json.optString("technology", "");
-                String expectedSoc=json.optString("soc", ""), expectedSha=json.optString("sha256", "");
-                manifestValid = "QNN_HTP".equalsIgnoreCase(backend) && "FSR4".equalsIgnoreCase(technology)
-                        && !expectedSoc.isEmpty() && expectedSoc.equalsIgnoreCase(soc)
-                        && !expectedSha.isEmpty() && expectedSha.equalsIgnoreCase(sha256(model));
-            } catch (Throwable ignored) { manifestValid = false; }
-        }
-        // Snapdragon/Adreno is not in AMD's supported FSR4 hardware list. Diagnostic-only
-        // until AMD publishes a supported mobile runtime or a separately licensed QNN port exists.
-        boolean amdSupported = maker.contains("amd") && !qualcomm;
-        String reason = amdSupported ? "AMD runtime requires official signed SDK libraries"
-                : "Snapdragon/Adreno is not an AMD FSR4 supported GPU; no official FSR4 QNN backend/model";
-        if (!qnn) reason += "; QNN HTP runtime libraries missing";
-        if (!modelPresent) reason += "; fsr4-npu/fsr4_qnn.bin missing";
-        if (!manifestValid) reason += "; model manifest/SOC/SHA-256 validation failed";
-        return new Report(soc, qualcomm, qnn, modelPresent, manifestValid, amdSupported,
-                model.getAbsolutePath(), reason);
+    public static Report inspect(Context context){
+        String soc=Build.VERSION.SDK_INT>=31&&Build.SOC_MODEL!=null?Build.SOC_MODEL.trim().toUpperCase(Locale.ROOT):"";
+        boolean target="SM8550".equals(soc);
+        String probe=Fsr4NpuNative.probe();boolean qnn=false;
+        try{
+            JSONObject p=new JSONObject(probe);
+            qnn=p.optBoolean("htp_library")&&p.optBoolean("system_library")&&p.optBoolean("htp_provider")&&p.optBoolean("system_provider");
+            String[] v=p.optString("htp_api","0.0.0").split("\\\\.");
+            if(v.length>=2){int major=Integer.parseInt(v[0]),minor=Integer.parseInt(v[1]);qnn&=major>2||(major==2&&minor>=23);}else qnn=false;
+        }catch(Throwable ignored){qnn=false;}
+        File dir=new File(context.getFilesDir(),MODEL_DIR),sr=new File(dir,SR_MODEL),fg=new File(dir,FG_MODEL),manifest=new File(dir,"manifest.json");
+        boolean srOk=sr.isFile()&&sr.length()>0,fgOk=fg.isFile()&&fg.length()>0,manifestOk=false;
+        if(srOk&&fgOk&&manifest.isFile())try(FileInputStream in=new FileInputStream(manifest)){
+            byte[] b=new byte[(int)Math.min(manifest.length(),65536)];int n=in.read(b);
+            JSONObject j=new JSONObject(new String(b,0,Math.max(0,n),java.nio.charset.StandardCharsets.UTF_8));
+            manifestOk="QNN_HTP".equalsIgnoreCase(j.optString("backend"))
+                &&"FSR4".equalsIgnoreCase(j.optString("technology"))&&"SM8550".equalsIgnoreCase(j.optString("soc"))
+                &&j.optInt("htp_arch",-1)==73&&SR_MODEL.equals(j.optString("sr_model"))&&FG_MODEL.equals(j.optString("fg_model"))
+                &&j.optString("sr_sha256").equalsIgnoreCase(sha256(sr))&&j.optString("fg_sha256").equalsIgnoreCase(sha256(fg));
+        }catch(Throwable t){Log.w("WinNative-FSR4","FSR4 model manifest rejected",t);}
+        String reason="";
+        if(!target)reason+="target is not SM8550/HTP v73; ";
+        if(!qnn)reason+="QNN HTP/System provider unavailable or too old; ";
+        if(!srOk)reason+=SR_MODEL+" missing; ";
+        if(!fgOk)reason+=FG_MODEL+" missing; ";
+        if(!manifestOk)reason+="v73 model manifest/SHA-256 validation failed; ";
+        if(reason.isEmpty())reason="v73 runtime and model assets validated";
+        return new Report(soc,target,qnn,srOk,fgOk,manifestOk,dir.getAbsolutePath(),probe,reason);
     }
-
-    private static String sha256(File file) throws Exception {
-        MessageDigest digest=MessageDigest.getInstance("SHA-256");
-        try (FileInputStream in=new FileInputStream(file)) {
-            byte[] buffer=new byte[65536]; int read;
-            while ((read=in.read(buffer))!=-1) digest.update(buffer,0,read);
-        }
-        StringBuilder out=new StringBuilder();
-        for (byte b:digest.digest()) out.append(String.format(Locale.ROOT,"%02x",b & 0xff));
-        return out.toString();
+    private static String sha256(File f)throws Exception{
+        MessageDigest d=MessageDigest.getInstance("SHA-256");
+        try(FileInputStream in=new FileInputStream(f)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)d.update(b,0,n);}
+        StringBuilder s=new StringBuilder();for(byte x:d.digest())s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();
     }
 }

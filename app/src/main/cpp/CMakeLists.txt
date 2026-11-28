@@ -3,6 +3,11 @@ cmake_minimum_required(VERSION 3.22.1)
 project(Winlator)
 include(CTest)
 
+# Shared QNN provider probe used by the X11 and Wayland Java control plane.
+add_library(fsr4qnn SHARED performance/fsr4_qnn_probe.c)
+target_compile_options(fsr4qnn PRIVATE -Wall -Wextra -fvisibility=hidden)
+target_link_libraries(fsr4qnn log dl)
+
 include(FetchContent)
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2 -Wno-unused-function -Wimplicit-function-declaration")
@@ -199,6 +204,7 @@ target_compile_features(winlator PRIVATE cxx_std_17)
 target_link_libraries(winlator
         wfg
         snapframe_vk
+        fsr4qnn
         log
         android
         mediandk
