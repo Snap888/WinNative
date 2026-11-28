@@ -974,7 +974,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
 
         renderer.setFrameGenerationShaders(frameGenCachePath);
         float refreshRate = applyFrameGenerationDisplayMode();
-        renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate, frameGenFlowScale);
+        renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate, getThermalFrameGenFlowScale());
         frameGenRefreshRate = refreshRate;
         renderer.setFrameGenerationRefreshRate(refreshRate);
         renderer.setFrameGenerationEnabled(true);
@@ -1359,7 +1359,7 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
         renderer.setSnapFrameCandidateReconstruction(snapFrameCandidateMode);
         renderer.setSnapFrameAiMode(snapFrameAiMode);
         if (snapFrameGenEnabled) {
-            renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate, frameGenFlowScale);
+            renderer.setFrameGenerationMode(frameGenMultiplier, frameGenTargetRate, getThermalFrameGenFlowScale());
             renderer.setFrameGenerationRefreshRate(frameGenRefreshRate);
             Log.i("XServerDisplayActivity", "SnapFrame X11 requested multiplier=" + frameGenMultiplier
                     + " flowScale=" + frameGenFlowScale + " available="
