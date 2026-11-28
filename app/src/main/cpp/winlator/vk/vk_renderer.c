@@ -2579,7 +2579,7 @@ static void fsr_build_rcas_constants(struct FsrRcasPush* pc,
     /* Keep RCAS deliberately restrained: DLS/CASLite are source-space filters and
      * must not be stacked with FSR's own edge sharpening. */
     if (sharpness < 0.0f) sharpness = 0.0f;
-    if (sharpness > 0.25f) sharpness = 0.25f;
+    if (sharpness > 0.15f) sharpness = 0.15f;
     pc->ndc[0] = -1.0f; pc->ndc[1] = -1.0f;
     pc->ndc[2] = 1.0f; pc->ndc[3] = 1.0f;
     pc->con[0] = fsr_pack_float(sharpness);
@@ -2651,7 +2651,7 @@ static VkExtent2D compute_sgsr1_source_extent(VkRenderer* r, const VkScene* s) {
     if (s->effect_count > 0 && (s->effects[0].type == VK_EFFECT_ANR_SPATIAL
         || s->effects[0].type == VK_EFFECT_FSR)) {
         float scale = s->effects[0].param0;
-        if (!(scale > 0.0f)) scale = 0.75f;
+        if (!(scale > 0.0f)) scale = 0.85f;
         if (scale < 0.25f) scale = 0.25f;
         if (scale > 1.50f) scale = 1.50f;
         source.width = (uint32_t)((float)source.width * scale + 0.5f);
