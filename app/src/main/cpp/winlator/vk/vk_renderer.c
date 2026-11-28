@@ -4261,12 +4261,12 @@ JNIEXPORT void JNICALL JNI_FN(nativeSetFpsLimit)(JNIEnv* env, jclass clazz, jlon
     (void)env; (void)clazz; (void)handle; (void)fps;
 }
 
-// 0=linear, 1=nearest, 2=linear, 3=bicubic, 4=Winlator 5.0 SGSR, 5=Winlator 5.0 FSR1, 6=Winlator 5.0 Lanczos2.
+// 0=linear, 1=nearest, 2=linear, 3=bicubic, 4=Winlator 5.0 SGSR, 5=Winlator 5.0 FSR1, 6=Winlator 5.0 Lanczos2, 7=Winlator 5.0 Color Boost.
 JNIEXPORT void JNICALL JNI_FN(nativeSetScaleFilter)(JNIEnv* env, jclass clazz, jlong handle, jint mode) {
     (void)env; (void)clazz;
     VkRenderer* r = (VkRenderer*)(intptr_t)handle;
     if (!r) return;
-    if (mode < 0 || mode > 6) mode = 0;
+    if (mode < 0 || mode > 7) mode = 0;
 
     if (r->scale_filter == mode) return;
 
