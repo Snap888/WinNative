@@ -34,7 +34,7 @@ public final class Fsr4NpuCompatibility {
         try{
             JSONObject p=new JSONObject(probe);
             qnn=p.optBoolean("htp_library")&&p.optBoolean("system_library")&&p.optBoolean("htp_provider")&&p.optBoolean("system_provider");
-            String[] v=p.optString("htp_api","0.0.0").split("\\\\.");
+            String[] v=p.optString("htp_api","0.0.0").split("\\.");
             if(v.length>=2){int major=Integer.parseInt(v[0]),minor=Integer.parseInt(v[1]);qnn&=major>2||(major==2&&minor>=23);}else qnn=false;
         }catch(Throwable ignored){qnn=false;}
         File dir=new File(context.getFilesDir(),MODEL_DIR),sr=new File(dir,SR_MODEL),fg=new File(dir,FG_MODEL),manifest=new File(dir,"manifest.json");
