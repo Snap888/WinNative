@@ -2634,9 +2634,23 @@ static void wait_inflight_frames(VkRenderer* r) {
 // SGSR1 upscales the actual X/DRI3 source; ratio changes take effect after restart.
 static VkExtent2D compute_sgsr1_source_extent(VkRenderer* r, const VkScene* s) {
     VkExtent2D out = r->swapchain_extent;
-    if (out.width == 0 || out.height == 0 || s->screen_width == 0 || s->screen_height == 0) {
-        return out;
+    if (out.width == 0 || out.height == 0) return out;
+
+    /* FSR's render-scale parameter controls the actual source image size. Keep
+     * this an upscale path (25..100% of output); values above 100% are clamped
+     * to native output rather than allocating an oversized intermediate. */
+    if (s->effect_count > 0 && s->effects[0].type == VK_EFFECT_FSR) {
+        float scale = s->effects[0].param0;
+        if (!(scale >= 0.25f)) scale = 0.67f;
+        if (scale > 1.0f) scale = 1.0f;
+        uint32_t w = (uint32_t)((float)out.width * scale + 0.5f);
+        uint32_t h = (uint32_t)((float)out.height * scale + 0.5f);
+        if (w < 1) w = 1;
+        if (h < 1) h = 1;
+        return (VkExtent2D){w, h};
     }
+
+    if (s->screen_width == 0 || s->screen_height == 0) return out;
 
     // Cap SGSR1's source at the X screen so oversized DRI3 buffers do not undo scaling.
     uint32_t source_w = s->source_width > 0 && s->source_width < s->screen_width
@@ -2780,13 +2794,12 @@ static bool record_and_submit_frame(VkRenderer* r) {
     bool wants_fsr = scene_starts_with_fsr(&snap);
     bool needs_fullres_offscreen = snap.effect_count > 0
         && (wants_fsr || !wants_sgsr1 || snap.effect_count > 1);
-    // FSR uses offscreen[1] as its original scene source and offscreen[0] as the
-    // EASU intermediate. Other chains retain the existing ping-pong allocation thresholds.
-    /* FSR always needs a distinct source image and EASU destination. When
-     * additional effects follow, the second image is reused for RCAS/ping-pong
-     * only after EASU has finished reading the original source. */
+    // FSR uses the dedicated scaled source image; offscreen[0] is its EASU intermediate.
+    /* FSR reads its separate scaled source (sgsr1.source) and writes EASU
+     * to offscreen[0]. offscreen[1] is needed only when later effects require
+     * an additional ping-pong target after RCAS. */
     bool needs_second_offscreen = needs_fullres_offscreen
-        && (wants_fsr ? true
+        && (wants_fsr ? snap.effect_count > 1u
                       : snap.effect_count > (wants_sgsr1 ? 2u : 1u));
     VkExtent2D sgsr1_source_extent = wants_sgsr1
         ? compute_sgsr1_source_extent(r, &snap)
@@ -3136,7 +3149,7 @@ static bool record_and_submit_frame(VkRenderer* r) {
     if (has_effects) {
         VkOffscreen* scene_target = (wants_sgsr1 && r->sgsr1.built)
             ? &r->sgsr1.source
-            : (wants_fsr ? &r->offscreen[1] : &r->offscreen[0]);
+            : &r->offscreen[0];
 
         // Pass 1: render scene to either full-res effect input or SGSR1's low-res source.
         VkRenderPassBeginInfo rpbi = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
