@@ -2783,8 +2783,11 @@ static bool record_and_submit_frame(VkRenderer* r) {
     // offscreen[1] is reached only once the chain writes two distinct offscreen buffers: the
     // effect loop's dst_idx starts at 1 for a non-SGSR chain but at 0 for an SGSR1-led one
     // (scene goes to the separate SGSR source), so the threshold is >1 normally, >2 for SGSR.
+    /* FSR always needs a distinct source image and EASU destination. When
+     * additional effects follow, the second image is reused for RCAS/ping-pong
+     * only after EASU has finished reading the original source. */
     bool needs_second_offscreen = needs_fullres_offscreen
-        && (wants_fsr ? snap.effect_count > 1u
+        && (wants_fsr ? true
                       : snap.effect_count > (wants_sgsr1 ? 2u : 1u));
     VkExtent2D sgsr1_source_extent = wants_sgsr1
         ? compute_sgsr1_source_extent(r, &snap)
@@ -3134,7 +3137,7 @@ static bool record_and_submit_frame(VkRenderer* r) {
     if (has_effects) {
         VkOffscreen* scene_target = (wants_sgsr1 && r->sgsr1.built)
             ? &r->sgsr1.source
-            : &r->offscreen[0];
+            : (wants_fsr ? &r->offscreen[1] : &r->offscreen[0]);
 
         // Pass 1: render scene to either full-res effect input or SGSR1's low-res source.
         VkRenderPassBeginInfo rpbi = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
@@ -3183,7 +3186,7 @@ static bool record_and_submit_frame(VkRenderer* r) {
                     easu_target->descriptor_set, easu_target->width, easu_target->height,
                     rcas_last ? final_extent.width : rcas_target->width,
                     rcas_last ? final_extent.height : rcas_target->height,
-                    false, 0.0f);
+                    false, eff->param1);
                 vkCmdEndRenderPass(f->cmd);
 
                 if (!rcas_last) {
