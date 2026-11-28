@@ -1191,7 +1191,7 @@ public class VulkanRenderer
     }
 
     public void setLegacyProfile(int profile, float strength) {
-        requestedLegacyProfile = Math.max(0, Math.min(3, profile));
+        requestedLegacyProfile = Math.max(0, Math.min(21, profile));
         requestedLegacyProfileStrength = Math.max(0.0f, Math.min(1.0f, strength));
         if (nativeHandle != 0) {
             nativeSetLegacyProfile(nativeHandle, requestedLegacyProfile,
