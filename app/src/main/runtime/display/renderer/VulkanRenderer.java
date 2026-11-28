@@ -1168,7 +1168,11 @@ public class VulkanRenderer
     public static final int SCALE_FILTER_OFF     = 0;
     public static final int SCALE_FILTER_NEAREST = 1;
     public static final int SCALE_FILTER_LINEAR  = 2;
-    public static final int SCALE_FILTER_BICUBIC = 3;\n    public static final int SCALE_FILTER_WIN5_SGSR = 4;\n    public static final int SCALE_FILTER_WIN5_FSR1 = 5;\n    public static final int SCALE_FILTER_WIN5_LANCZOS2 = 6;\n    public static final int SCALE_FILTER_WIN5_COLOR_BOOST = 7;
+    public static final int SCALE_FILTER_BICUBIC = 3;
+    public static final int SCALE_FILTER_WIN5_SGSR = 4;
+    public static final int SCALE_FILTER_WIN5_FSR1 = 5;
+    public static final int SCALE_FILTER_WIN5_LANCZOS2 = 6;
+    public static final int SCALE_FILTER_WIN5_COLOR_BOOST = 7;
 
     private int requestedScaleFilter = SCALE_FILTER_OFF;
 
@@ -1207,7 +1211,8 @@ public class VulkanRenderer
     private static native void nativeSetScene(long handle, ByteBuffer sceneBuf);
     private static native void nativeSetFpsLimit(long handle, int fps);
     private static native void nativeSetPresentMode(long handle, int mode);
-    private static native void nativeSetScaleFilter(long handle, int mode);\n    private static native void nativeSetLegacyProfile(long handle, int profile, float strength);
+    private static native void nativeSetScaleFilter(long handle, int mode);
+    private static native void nativeSetLegacyProfile(long handle, int profile, float strength);
     private static native void nativeSetFrameGenerationEnabled(long handle, boolean enabled);
     private static native boolean nativeIsFrameGenerationSupported(long handle);
     private static native void nativeSetFrameGenerationShaders(long handle, String cachePath);
