@@ -128,6 +128,7 @@ import com.winlator.cmod.runtime.display.renderer.effects.ScanlinesEffect;
 import com.winlator.cmod.runtime.display.renderer.effects.SGSRUpscaler;
 import com.winlator.cmod.runtime.display.renderer.effects.ANRSpatialUpscaler;
 import com.winlator.cmod.runtime.display.renderer.effects.FSRUpscaler;
+import com.winlator.cmod.runtime.display.performance.FsrRuntimeInstaller;
 import com.winlator.cmod.runtime.display.renderer.effects.SharpenEffect;
 import com.winlator.cmod.runtime.display.renderer.effects.ToonEffect;
 import com.winlator.cmod.runtime.display.renderer.effects.VividEffect;
@@ -8731,6 +8732,9 @@ public class XServerDisplayActivity extends FixedFontScaleAppCompatActivity
             envVars.putAll(overrideEnvVars);
             overrideEnvVars.clear();
         }
+
+        // Installs the game-facing FSR API bridge only when a backend is selected in Environment Variables.
+        FsrRuntimeInstaller.configure(this, imageFs, winePrefix, envVars);
 
         applyColorCursors();
 
