@@ -7,6 +7,9 @@
 #include "fsr3_gpu.h"
 #include "fsr4_pipeline.h"
 #include "fsr_gpu_timer.h"
+#include "fsr3_prepare.spv.h"
+#include "fsr3_accumulate.spv.h"
+#include "fsr3_rcas.spv.h"
 
 #include <android/log.h>
 #include <math.h>
@@ -171,26 +174,25 @@ static void f3_destroy_img(const WlVkDispatch *vk, F3Img *im) {
 }
 
 static VkShaderModule f3_load_spv(const WlVkDispatch *vk, const char *dir, const char *name) {
-    char path[640];
-    snprintf(path, sizeof path, "%s/%s", dir, name);
-    FILE *f = fopen(path, "rb");
-    if (!f) return VK_NULL_HANDLE;
-    fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
-    if (sz <= 0 || (sz & 3) != 0) { fclose(f); return VK_NULL_HANDLE; }
-    rewind(f);
-    void *buf = malloc((size_t)sz);
-    if (!buf || fread(buf, 1, (size_t)sz, f) != (size_t)sz) {
-        fclose(f); free(buf); return VK_NULL_HANDLE;
+    (void)dir;
+    const uint32_t *code = NULL;
+    size_t code_size = 0;
+    if (strcmp(name, "fsr3_prepare.spv") == 0) {
+        code = fsr3_prepare_spv; code_size = fsr3_prepare_spv_size;
+    } else if (strcmp(name, "fsr3_accumulate.spv") == 0) {
+        code = fsr3_accumulate_spv; code_size = fsr3_accumulate_spv_size;
+    } else if (strcmp(name, "fsr3_rcas.spv") == 0) {
+        code = fsr3_rcas_spv; code_size = fsr3_rcas_spv_size;
     }
-    fclose(f);
+    if (!code || code_size == 0 || (code_size & 3u) != 0u) return VK_NULL_HANDLE;
     VkShaderModuleCreateInfo ci = {
         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-        .codeSize = (size_t)sz, .pCode = (const uint32_t *)buf,
+        .codeSize = code_size,
+        .pCode = code,
     };
     VkShaderModule sm = VK_NULL_HANDLE;
-    vk->CreateShaderModule(vk->device, &ci, NULL, &sm);
-    free(buf);
+    if (vk->CreateShaderModule(vk->device, &ci, NULL, &sm) != VK_SUCCESS)
+        return VK_NULL_HANDLE;
     return sm;
 }
 
