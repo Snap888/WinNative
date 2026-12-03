@@ -64,6 +64,7 @@ def fsrBridgeAssetRoot = layout.buildDirectory.dir("generated/fsr4BridgeAssets")
 tasks.register("buildFsrBridgeDlls") {
     inputs.files(fileTree("src/main/cpp/fsr4npu_win") { include "*.c", "*.h", "*.def" })
     outputs.dir(fsrBridgeAssetRoot)
+    notCompatibleWithConfigurationCache("The host MinGW compiler is invoked through Gradle project.exec")
     doLast {
         def cc = "x86_64-w64-mingw32-gcc"
         def srcDir = file("src/main/cpp/fsr4npu_win")
