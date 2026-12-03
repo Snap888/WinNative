@@ -20,7 +20,8 @@ public final class FsrRuntimeInstaller {
     private static final String LAYER_SO = "libVkLayer_winlator_fsr4_npu.so";
     private static final String[] BRIDGE_DLLS = {
         "amd_fidelityfx_vk.dll", "amd_fidelityfx_dx12.dll",
-        "ffx_fsr3upscaler_x64.dll", "ffx_fsr2_api_x64.dll"
+        "amd_fidelityfx_upscaler_vk.dll", "amd_fidelityfx_upscaler_dx12.dll",
+        "amd_fidelityfx_loader_dx12.dll", "ffx_fsr3upscaler_x64.dll", "ffx_fsr2_api_x64.dll"
     };
 
     private FsrRuntimeInstaller() {}
