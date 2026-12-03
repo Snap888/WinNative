@@ -99,6 +99,9 @@ jobs:
         # PRs restore the Gradle cache read-only; only main pushes write it.
         cache-read-only: ${{ github.event_name == 'pull_request' }}
 
+    - name: Install MinGW for Wine FSR bridge DLLs
+      run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+
     - name: Decode keystore and build
       timeout-minutes: 45
       env:
