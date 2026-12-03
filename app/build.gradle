@@ -70,10 +70,10 @@ tasks.register("buildFsrBridgeDlls") {
         def nativeDir = file("src/main/cpp/fsr4npu")
         def outDir = fsrBridgeAssetRoot.get().dir("fsr4_bridge").asFile
         outDir.mkdirs()
-        def compileDll = { List<String> args ->
+        def compileDll = { List<String> commandArgs ->
             exec {
                 executable cc
-                args args
+                args commandArgs
             }
         }
         def common = ["-O2", "-shared", "-Wall", "-Wextra", "-Wno-unused-function",
