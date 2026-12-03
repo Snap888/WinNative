@@ -832,7 +832,7 @@ static VkResult VKAPI_CALL hook_vkCreateInstance(const VkInstanceCreateInfo *pCr
         }
     }
     pthread_mutex_unlock(&g_mu);
-    try_patch_rdr2_exe();
+    /* WinNative deliberately does not patch game executable memory. */
     F4_LOGI("vkCreateInstance attached (dlss_spoof=%d gpu_spoof=%s rdr2_patch=%d)",
             spoof_dlss_enabled(), getenv("WINLATOR_FSR4_GPU_SPOOF") ? getenv("WINLATOR_FSR4_GPU_SPOOF") : "off",
             (int)g_rdr2_patched);
