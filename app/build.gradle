@@ -59,7 +59,45 @@ task checkSubmodules {
     }
 }
 
+def fsrBridgeAssetRoot = layout.buildDirectory.dir("generated/fsr4BridgeAssets")
+
+tasks.register("buildFsrBridgeDlls") {
+    inputs.files(fileTree("src/main/cpp/fsr4npu_win") { include "*.c", "*.h", "*.def" })
+    outputs.dir(fsrBridgeAssetRoot)
+    doLast {
+        def cc = "x86_64-w64-mingw32-gcc"
+        def srcDir = file("src/main/cpp/fsr4npu_win")
+        def nativeDir = file("src/main/cpp/fsr4npu")
+        def outDir = fsrBridgeAssetRoot.get().dir("fsr4_bridge").asFile
+        outDir.mkdirs()
+        def compileDll = { List<String> args ->
+            exec {
+                executable cc
+                args args
+            }
+        }
+        def common = ["-O2", "-shared", "-Wall", "-Wextra", "-Wno-unused-function",
+                      "-static-libgcc", "-I${srcDir}", "-I${nativeDir}"]
+        def ffx = new File(outDir, "amd_fidelityfx_vk.dll")
+        compileDll(common + [new File(srcDir, "wl_ffx_bridge.c").absolutePath,
+                             new File(srcDir, "wl_ffx_bridge.def").absolutePath,
+                             "-lm", "-o", ffx.absolutePath])
+        ["amd_fidelityfx_dx12.dll"].each { alias ->
+            copy { from ffx; into outDir; rename { alias } }
+        }
+        def fsr3 = new File(outDir, "ffx_fsr3upscaler_x64.dll")
+        compileDll(common + [new File(srcDir, "wl_fsr23_bridge.c").absolutePath,
+                             new File(srcDir, "ffx_fsr3upscaler_x64.def").absolutePath,
+                             "-lm", "-o", fsr3.absolutePath])
+        def fsr2 = new File(outDir, "ffx_fsr2_api_x64.dll")
+        compileDll(common + [new File(srcDir, "wl_fsr23_bridge.c").absolutePath,
+                             new File(srcDir, "ffx_fsr2_api_x64.def").absolutePath,
+                             "-lm", "-o", fsr2.absolutePath])
+    }
+}
+
 preBuild.dependsOn(checkSubmodules)
+preBuild.dependsOn("buildFsrBridgeDlls")
 
 tasks.named('preBuild') {
     dependsOn 'collectLogTags'
@@ -368,6 +406,7 @@ android {
 
     sourceSets {
         main {
+            assets.srcDir(fsrBridgeAssetRoot)
             java.srcDirs = [
 //                    'src/main/java',  // Needed for Android Studio
                     'src/main/app',
