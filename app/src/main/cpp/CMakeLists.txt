@@ -254,4 +254,6 @@ target_link_libraries(steamctrl SDL3::SDL3 log)
 
 # Embedded Wayland compositor (winewayland.drv sessions); see waylandcomp/CMakeLists.txt.
 add_subdirectory(waylandcomp)
+# Optional game-facing Vulkan upscaling layer (FSR 3.1 GPU / FSR 4 Lite backends).
+add_subdirectory(fsr4npu)
 add_subdirectory(proot)
