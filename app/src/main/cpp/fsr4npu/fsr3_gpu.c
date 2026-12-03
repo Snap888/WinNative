@@ -346,9 +346,7 @@ WlFsr3Gpu *wl_fsr3_gpu_create(const WlVkDispatch *vk, const char *fsr4_dir) {
     if (!vk->CreateDescriptorPool || !vk->AllocateDescriptorSets ||
         !vk->UpdateDescriptorSets || !vk->CmdBindDescriptorSets) return NULL;
 
-    char test_p[640];
-    snprintf(test_p, sizeof test_p, "%s/fsr3_prepare.spv", fsr4_dir);
-    if (access(test_p, R_OK) != 0) return NULL;
+    /* FSR3 SPIR-V is embedded in the APK at build time. */
 
     WlFsr3Gpu *g = (WlFsr3Gpu *)calloc(1, sizeof *g);
     if (!g) return NULL;
