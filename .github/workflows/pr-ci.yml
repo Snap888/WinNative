@@ -2,7 +2,7 @@ name: PR CI
 
 on:
   push:
-    branches: [ main, Snap888-patch-1, fg-fsr, feature/neural-scale-fsr3-fsr4 ]
+    branches: [ main, Snap888-patch-1, fg-fsr, feature/neural-scale-fsr3-fsr4, feature/neural-scale-fsr3-fsr4-build ]
     paths-ignore:
       - '**.md'
       - '.gitignore'
