@@ -75,6 +75,11 @@ public final class FsrRuntimeInstaller {
 
             File runtimeDir = new File(context.getFilesDir(), "fsr4");
             runtimeDir.mkdirs();
+            File externalPack = context.getExternalFilesDir(null) != null
+                    ? new File(context.getExternalFilesDir(null), "fsr4_npu") : null;
+            if (externalPack != null && externalPack.isDirectory()) {
+                copyRuntimePack(externalPack, runtimeDir);
+            }
             env.put("WINLATOR_FSR4_DIR", runtimeDir.getAbsolutePath());
             env.put("WINLATOR_FSR4_BACKEND", backend);
             if (!env.has("WINLATOR_FSR4_SHARPNESS")) env.put("WINLATOR_FSR4_SHARPNESS", "55");
@@ -108,6 +113,22 @@ public final class FsrRuntimeInstaller {
         File parent = target.getParentFile();
         if (parent != null) parent.mkdirs();
         Files.copy(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static void copyRuntimePack(File source, File destination) throws IOException {
+        File[] children = source.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            File target = new File(destination, child.getName());
+            if (child.isDirectory()) {
+                target.mkdirs();
+                copyRuntimePack(child, target);
+            } else {
+                String name = child.getName().toLowerCase(java.util.Locale.ROOT);
+                if (!(name.endsWith(".spv") || name.endsWith(".bin") || name.endsWith(".wpack"))) continue;
+                copyFile(child, target);
+            }
+        }
     }
 
     private static void appendPathEnv(EnvVars env, String key, String value) {
