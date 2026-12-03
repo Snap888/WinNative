@@ -7,6 +7,9 @@
 #define _GNU_SOURCE
 #include "sgsr2_gpu.h"
 #include "fsr_gpu_timer.h"
+#include "sgsr2_convert.spv.h"
+#include "sgsr2_activate.spv.h"
+#include "sgsr2_upscale.spv.h"
 
 #include <android/log.h>
 #include <math.h>
@@ -220,21 +223,25 @@ static void s2_destroy_img(const WlVkDispatch *vk, S2Img *im) {
 }
 
 static VkShaderModule s2_load_spv(const WlVkDispatch *vk, const char *dir, const char *name) {
-    char path[640];
-    snprintf(path, sizeof path, "%s/%s", dir, name);
-    FILE *f = fopen(path, "rb");
-    if (!f) return VK_NULL_HANDLE;
-    fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
-    if (sz <= 0 || (sz & 3) != 0) { fclose(f); return VK_NULL_HANDLE; }
-    rewind(f);
-    void *buf = malloc((size_t)sz);
-    if (!buf || fread(buf, 1, (size_t)sz, f) != (size_t)sz) { fclose(f); free(buf); return VK_NULL_HANDLE; }
-    fclose(f);
-    VkShaderModuleCreateInfo ci = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, NULL, 0, (size_t)sz, (const uint32_t *)buf };
+    (void)dir;
+    const uint32_t *code = NULL;
+    size_t code_size = 0;
+    if (strcmp(name, "sgsr2_convert.spv") == 0) {
+        code = sgsr2_convert_spv; code_size = sgsr2_convert_spv_size;
+    } else if (strcmp(name, "sgsr2_activate.spv") == 0) {
+        code = sgsr2_activate_spv; code_size = sgsr2_activate_spv_size;
+    } else if (strcmp(name, "sgsr2_upscale.spv") == 0) {
+        code = sgsr2_upscale_spv; code_size = sgsr2_upscale_spv_size;
+    }
+    if (!code || code_size == 0 || (code_size & 3u) != 0u) return VK_NULL_HANDLE;
+    VkShaderModuleCreateInfo ci = {
+        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+        .codeSize = code_size,
+        .pCode = code,
+    };
     VkShaderModule sm = VK_NULL_HANDLE;
-    vk->CreateShaderModule(vk->device, &ci, NULL, &sm);
-    free(buf);
+    if (vk->CreateShaderModule(vk->device, &ci, NULL, &sm) != VK_SUCCESS)
+        return VK_NULL_HANDLE;
     return sm;
 }
 
@@ -411,9 +418,7 @@ WlSgsr2Gpu *wl_sgsr2_gpu_create(const WlVkDispatch *vk, const char *fsr4_dir) {
     if (!vk->CreateDescriptorPool || !vk->AllocateDescriptorSets ||
         !vk->UpdateDescriptorSets || !vk->CmdBindDescriptorSets) return NULL;
 
-    char test_p[640];
-    snprintf(test_p, sizeof test_p, "%s/sgsr2_convert.spv", fsr4_dir);
-    if (access(test_p, R_OK) != 0) return NULL;
+    /* SGSR2 SPIR-V is embedded in the APK at build time. */
 
     WlSgsr2Gpu *g = (WlSgsr2Gpu *)calloc(1, sizeof *g);
     if (!g) return NULL;
