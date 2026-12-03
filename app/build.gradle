@@ -82,7 +82,7 @@ tasks.register("buildFsrBridgeDlls") {
         compileDll(common + [new File(srcDir, "wl_ffx_bridge.c").absolutePath,
                              new File(srcDir, "wl_ffx_bridge.def").absolutePath,
                              "-lm", "-o", ffx.absolutePath])
-        ["amd_fidelityfx_dx12.dll"].each { alias ->
+        ["amd_fidelityfx_dx12.dll", "amd_fidelityfx_upscaler_vk.dll", "amd_fidelityfx_upscaler_dx12.dll", "amd_fidelityfx_loader_dx12.dll"].each { alias ->
             copy { from ffx; into outDir; rename { alias } }
         }
         def fsr3 = new File(outDir, "ffx_fsr3upscaler_x64.dll")
