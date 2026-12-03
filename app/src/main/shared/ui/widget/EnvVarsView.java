@@ -151,6 +151,9 @@ public class EnvVarsView extends FrameLayout {
     // Winlator 5.0 / Wine fullscreen FSR compatibility controls.
     {"WINE_FULLSCREEN_FSR", "CHECKBOX", "0", "1"},
     {"WINE_FULLSCREEN_FSR_STRENGTH", "SELECT", "1", "2", "3", "4", "5"},
+    // Opt-in native game FSR API bridge. FSR4 Lite GPU requires a user-supplied AMD asset pack.
+    {"WINLATOR_FSR4_BACKEND", "SELECT", "off", "auto", "fsr3_gpu", "fsr4_1_lite_gpu", "sgsr2_gpu"},
+    {"WINLATOR_FSR4_SHARPNESS", "SELECT", "55", "0", "25", "50", "75", "100"},
     {"VKD3D_SHADER_MODEL", "SELECT_CUSTOM", "6_9", "6_6", "6_0", "5_0"},
     {"WINEDLLOVERRIDES", "TEXT"},
     {"GALLIUM_HUD", "SELECT_MULTIPLE", "simple", "fps", "frametime"},
