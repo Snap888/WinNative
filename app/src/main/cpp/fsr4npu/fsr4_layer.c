@@ -561,10 +561,10 @@ static uint64_t pack_live_ctrl(const LiveCtrlState *c) {
 
 static int apply_precision_override(int backend) {
     const char *precision = getenv("WINLATOR_FSR4_PRECISION");
-    if (!precision || !*precision || !strcasecmp(precision, "auto")) return backend;
-    if (!strcasecmp(precision, "fp16")) return WL_FSR_BACKEND_FSR3_GPU;
-    if (!strcasecmp(precision, "int8_gpu")) return WL_FSR_BACKEND_FSR4_1_LITE_GPU;
-    if (!strcasecmp(precision, "int8_npu")) return WL_FSR_BACKEND_FSR4_1_LITE_NPU;
+    if (!precision || !*precision || !strcmp(precision, "auto")) return backend;
+    if (!strcmp(precision, "fp16")) return WL_FSR_BACKEND_FSR3_GPU;
+    if (!strcmp(precision, "int8_gpu")) return WL_FSR_BACKEND_FSR4_1_LITE_GPU;
+    if (!strcmp(precision, "int8_npu")) return WL_FSR_BACKEND_FSR4_1_LITE_NPU;
     return backend;
 }
 
