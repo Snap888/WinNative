@@ -33,6 +33,11 @@ public final class FsrRuntimeInstaller {
      */
     public static boolean configure(Context context, ImageFs imageFs, String winePrefix, EnvVars env) {
         String backend = env.get("WINLATOR_FSR4_BACKEND").trim().toLowerCase(java.util.Locale.ROOT);
+        String precision = env.get("WINLATOR_FSR4_PRECISION").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!"fp16".equals(precision) && !"int8_gpu".equals(precision) && !"int8_npu".equals(precision)) precision = "auto";
+        // A precision override is an explicit request to use the NeuralScale layer even if the
+        // backend selector was left Off. The native layer resolves the request and its fallbacks.
+        if ((backend.isEmpty() || "off".equals(backend)) && !"auto".equals(precision)) backend = "auto";
         if (backend.isEmpty() || "off".equals(backend)) return false;
 
         File nativeLayer = new File(context.getApplicationInfo().nativeLibraryDir, LAYER_SO);
@@ -82,6 +87,7 @@ public final class FsrRuntimeInstaller {
             }
             env.put("WINLATOR_FSR4_DIR", runtimeDir.getAbsolutePath());
             env.put("WINLATOR_FSR4_BACKEND", backend);
+            env.put("WINLATOR_FSR4_PRECISION", precision);
             if (!env.has("WINLATOR_FSR4_SHARPNESS")) env.put("WINLATOR_FSR4_SHARPNESS", "55");
             appendPathEnv(env, "VK_LAYER_PATH", new File(imageFs.getShareDir(), "vulkan/implicit_layer.d").getAbsolutePath());
             appendPathEnv(env, "VK_INSTANCE_LAYERS", LAYER_NAME);
