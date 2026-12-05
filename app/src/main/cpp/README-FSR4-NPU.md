@@ -1,16 +1,25 @@
-# FSR4 QNN/HTP integration status
+# WinNative INT8 / FP16 compute policy
 
-This build adds native QNN provider discovery and an SM8550 / HTP v73 model gate.
+## What is actually INT8 today
 
-- Snapdragon 8 Gen 2 is SM8550 / HTP v73.
-- HTP v81 context binaries from BananaNative PR #703 are not accepted.
-- The app expects fsr4_sr_v73.bin and fsr4_mlfg_v73.bin in files/fsr4-npu/.
-- manifest.json must specify backend=QNN_HTP, technology=FSR4, soc=SM8550, htp_arch=73,
-  both model filenames, and their SHA-256 digests.
-- libfsr4qnn.so discovers libQnnHtp.so and libQnnSystem.so dynamically.
+- **FSR 4.1.2 Lite — Adreno GPU:** an INT8 DP4a Vulkan path. It is the relevant INT8 candidate for Adreno 740, provided the required Vulkan integer-dot-product features and the FSR4 Lite asset pack are available.
+- **FSR 4.1.2 Lite — Hexagon NPU:** an INT8 QNN/HTP path. The imported NPU graph and DSP skeleton support in this integration targets HTP v79/v81 (Snapdragon 8 Elite generations), not HTP v73 (Snapdragon 8 Gen 2).
+- **FSR 4.1.1 Full:** deprecated/disabled in the dispatcher because of temporal ghosting; it must not be selected as a production path.
+- **FSR 3.1, SGSR2, SnapFrame/WFG frame generation and the regular Vulkan post-effects:** these are not interchangeable INT8 neural graphs. Their current shaders/algorithms do not have compatible quantized model packs. Keep their existing floating-point paths until a validated quantized implementation exists.
 
-No proprietary QAIRT libraries or model binaries are redistributed. This is the QNN runtime
-discovery/compatibility stage, not yet the FSR4 inference implementation. FSR4 remains disabled
-unless both compatible v73 contexts and a matching manifest are present. Vulkan AHardwareBuffer
-sharing, QNN graph import/execution, and the SR/ML-FG render passes still require integration
-and device validation before inference can be enabled.
+## Runtime setting
+
+`WINLATOR_FSR4_PRECISION` accepts:
+
+- `auto`: preserve the selected backend and Smart Auto policy.
+- `fp16`: select the FSR 3.1 GPU floating-point fallback.
+- `int8_gpu`: select FSR 4.1.2 Lite GPU DP4a INT8.
+- `int8_npu`: request FSR 4.1.2 Lite NPU INT8. If the SoC is not in the supported HTP v79/v81 list, the dispatcher tries the GPU DP4a INT8 path instead.
+
+If the selected backend, Vulkan feature set, or model assets are unavailable, the dispatcher falls back to FSR 3.1 GPU/blit rather than pretending INT8 is active. Check the Vulkan layer log for the selected backend and fallback reason.
+
+## Why other stages are not forcibly quantized
+
+Depth, motion vectors, temporal history, optical-flow frame generation, color conversion and final sharpening are not standalone neural inference models. Quantizing their working buffers or replacing FP16 shader arithmetic with integer arithmetic without redesigning the algorithms can introduce ghosting, flicker, banding and motion-vector errors. Neural SR, denoising, texture enhancement, HDR inference and neural frame generation can use INT8 only when their own calibrated INT8 model, tensor scales/zero-points, operator coverage and backend execution path are supplied and validated.
+
+No Qualcomm proprietary QNN runtime or AMD model weights are redistributed by this repository.
