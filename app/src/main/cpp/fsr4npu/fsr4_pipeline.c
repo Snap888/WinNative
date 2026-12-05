@@ -900,6 +900,17 @@ int wl_fsr4_pipe_dispatch(WlFsr4Pipeline *p, VkCommandBuffer cb,
         }
     }
 
+    // HTP v79/v81 NPU packs are not compatible with HTP v73 (Snapdragon 8 Gen 2).
+    // If an NPU INT8 mode is explicitly requested on an unsupported SoC, try the
+    // Adreno DP4a INT8 graph instead; its own Vulkan feature/asset checks can still
+    // reject it and the normal FSR 3.1 fallback remains available.
+    if (!has_supported_npu &&
+        (backend == WL_FSR_BACKEND_FSR4_1_LITE_NPU || backend == WL_FSR_BACKEND_FSR4_1_FULL_NPU)) {
+        F4_LOGW("INT8 NPU requested but no supported HTP v79/v81 device/model pack; trying Adreno DP4a INT8");
+        backend = WL_FSR_BACKEND_FSR4_1_LITE_GPU;
+        npu_sync = 0;
+    }
+
     // Handle live backend switching with clean history reset (no ghost frames on mode change)
     if (p->last_engine >= 0 && p->last_engine != backend) {
         F4_LOGI("Live backend switch: %s -> %s%s",
