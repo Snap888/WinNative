@@ -153,6 +153,8 @@ public class EnvVarsView extends FrameLayout {
     {"WINE_FULLSCREEN_FSR_STRENGTH", "SELECT", "1", "2", "3", "4", "5"},
     // Opt-in native game FSR API bridge. FSR4 Lite GPU requires a user-supplied AMD asset pack.
     {"WINLATOR_FSR4_BACKEND", "SELECT", "off", "auto", "fsr3_gpu", "fsr4_1_lite_gpu", "sgsr2_gpu"},
+    // Precision preference for the NeuralScale FSR layer. INT8 paths are model/backend gated.
+    {"WINLATOR_FSR4_PRECISION", "SELECT", "auto", "fp16", "int8_gpu", "int8_npu"},
     {"WINLATOR_FSR4_SHARPNESS", "SELECT", "55", "0", "25", "50", "75", "100"},
     {"VKD3D_SHADER_MODEL", "SELECT_CUSTOM", "6_9", "6_6", "6_0", "5_0"},
     {"WINEDLLOVERRIDES", "TEXT"},
