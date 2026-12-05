@@ -559,6 +559,15 @@ static uint64_t pack_live_ctrl(const LiveCtrlState *c) {
     return v;
 }
 
+static int apply_precision_override(int backend) {
+    const char *precision = getenv("WINLATOR_FSR4_PRECISION");
+    if (!precision || !*precision || !strcasecmp(precision, "auto")) return backend;
+    if (!strcasecmp(precision, "fp16")) return WL_FSR_BACKEND_FSR3_GPU;
+    if (!strcasecmp(precision, "int8_gpu")) return WL_FSR_BACKEND_FSR4_1_LITE_GPU;
+    if (!strcasecmp(precision, "int8_npu")) return WL_FSR_BACKEND_FSR4_1_LITE_NPU;
+    return backend;
+}
+
 static void read_live_ctrl(LiveCtrlState *out) {
     static pthread_mutex_t ctrl_mu = PTHREAD_MUTEX_INITIALIZER;
     static LiveCtrlState cached = { 1, -1, 0, -1.0f, 0, 0, -1.0f, 0.0f };
@@ -568,6 +577,7 @@ static void read_live_ctrl(LiveCtrlState *out) {
         const char *env_b = getenv("WINLATOR_FSR4_BACKEND");
         if (!env_b || !*env_b) env_b = getenv("WINLATOR_FSR4_ENGINE");
         cached.backend = (env_b && *env_b) ? parse_backend_str(env_b) : WL_FSR_BACKEND_AUTO;
+        cached.backend = apply_precision_override(cached.backend);
         const char *env_sync = getenv("WINLATOR_FSR4_NPU_SYNC");
         cached.npu_sync = (env_sync && (!strcmp(env_sync, "sync") || !strcmp(env_sync, "1") || !strcmp(env_sync, "true"))) ? 1 : 0;
         const char *env_sh = getenv("WINLATOR_FSR4_SHARPNESS");
