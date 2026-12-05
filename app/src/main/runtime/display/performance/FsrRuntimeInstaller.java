@@ -27,7 +27,7 @@ public final class FsrRuntimeInstaller {
     private FsrRuntimeInstaller() {}
 
     /**
-     * Enables the native FSR API bridge only when WINLATOR_FSR4_BACKEND is explicitly selected.
+     * Enables the native FSR API bridge when a backend or explicit precision preference is selected.
      * FSR 3.1 GPU is the safe default on Adreno 740; FSR 4 Lite GPU needs a separately supplied
      * AMD shader/weight pack and safely falls back to FSR 3.1 when that pack is absent.
      */
