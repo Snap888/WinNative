@@ -12,7 +12,7 @@
 `WINLATOR_FSR4_PRECISION` accepts:
 
 - `auto`: preserve the selected backend and Smart Auto policy.
-- `fp16`: select the FSR 3.1 GPU floating-point fallback.
+- `fp16`: select the FSR 3.1 floating-point GPU path. This is a path preference, not a forced cast of every shader operation to 16-bit; individual shaders retain their declared formats.
 - `int8_gpu`: select FSR 4.1.2 Lite GPU DP4a INT8.
 - `int8_npu`: request FSR 4.1.2 Lite NPU INT8. If the SoC is not in the supported HTP v79/v81 list, the dispatcher tries the GPU DP4a INT8 path instead.
 
