@@ -81,6 +81,46 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  android-core:
+    name: Android ARM64 portability probe (translator core)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout WinNative
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout pinned cross86 source
+        uses: actions/checkout@v4
+        with:
+          repository: Snap888/cross86
+          ref: 28bf326eadd09805d5e8c3311b0ea1bea2797208
+          path: third_party/cross86
+          persist-credentials: false
+
+      - name: Set up Rust Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: sdkmanager "ndk;27.3.13750724"
+
+      - name: Check reusable translator crates for Android
+        working-directory: third_party/cross86
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
+          toolchain="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export PATH="$toolchain:$PATH"
+          export CC_aarch64_linux_android="$toolchain/aarch64-linux-android35-clang"
+          export AR_aarch64_linux_android="$toolchain/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$toolchain/aarch64-linux-android35-clang"
+          cargo check --locked -p runtime -p backend-aarch64 -p translator-config --target aarch64-linux-android
+
   wine-frontends:
     name: Build Windows/Wine ARM64EC and WoW64 package
     runs-on: ubuntu-latest
