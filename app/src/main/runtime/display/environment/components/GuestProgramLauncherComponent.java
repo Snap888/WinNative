@@ -680,9 +680,17 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
           shortcut.getSettingExtra("cross86Enabled", cross86Requested ? "1" : "0"));
     }
     boolean cross86Prepared = configureCross86Backend(system32dir, cross86Requested);
-    MangoHudView.setCross86Diagnostics(cross86Requested, cross86Prepared);
-    Log.i(TAG, "Cross86 diagnostics: requested=" + cross86Requested
-        + " prepared=" + cross86Prepared
+    boolean cross86LinuxRequested = isCross86LinuxSelected();
+    File cross86LinuxLoader = cross86LinuxRequested
+        ? ensureCross86LinuxLoader(environment.getContext(), environment.getImageFs().getRootDir())
+        : null;
+    boolean cross86HudRequested = cross86Requested || cross86LinuxRequested;
+    boolean cross86HudPrepared = cross86Prepared || cross86LinuxLoader != null;
+    MangoHudView.setCross86Diagnostics(cross86HudRequested, cross86HudPrepared);
+    Log.i(TAG, "Cross86 diagnostics: arm64ecRequested=" + cross86Requested
+        + " arm64ecPrepared=" + cross86Prepared
+        + " linuxRequested=" + cross86LinuxRequested
+        + " linuxLoaderPrepared=" + (cross86LinuxLoader != null)
         + " loader=UNKNOWN translation=UNKNOWN");
     if (cross86Prepared) containerDataChanged = true;
     if (containerDataChanged) container.saveData();
