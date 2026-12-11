@@ -232,6 +232,7 @@
         <item>FEXCore</item>
         <item>Box64</item>
         <item>Wowbox64</item>
+        <item>Cross86</item>
     </string-array>
     <string-array name="num_controllers_entries">
         <item>1</item>
