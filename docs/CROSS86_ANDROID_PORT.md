@@ -108,3 +108,27 @@ The Linux loader is not a substitute for Windows PE execution. Windows games req
 - Android 15 SELinux/seccomp restrictions are handled without weakening the app sandbox.
 - DXVK/VKD3D and Turnip remain independent of CPU backend selection.
 - Backend failure returns to Box64 without corrupting the prefix or container state.
+
+
+## Upstream packaging and Wine hand-off audit (pinned cross86 revision)
+
+The pinned upstream build scripts narrow the integration contract further:
+
+- `build-arm64ec.sh` builds the ARM64EC frontend for `arm64ec-pc-windows-msvc`, separately builds the native ARM64 cache-service executable, and links the DLL as `/machine:arm64x`.
+- The ARM64EC link step generates an import library from `ntdll-cross86.def`. At this revision that definition imports the single ntdll entry `ProcessPendingCrossProcessEmulatorWork`; the final image also links the toolchain's ntdll and kernel32 import libraries.
+- The build script stamps the output with Wine's `Wine builtin DLL` marker. This is a Wine module-format marker, not proof that an arbitrary Wine build will discover or register the module.
+- `package-winemu-tzst.sh` packages `cross86-arm64ec.dll`, `cross86-wow64.dll`, and optionally `cross86-cache-service.exe`. It does not package a Wine source patch, a Proton build, an Android JNI library, or a standalone registration manifest.
+- The upstream README documents target support and build commands, but does not provide a complete Wine patch series or instructions for injecting the module into an existing Proton build.
+
+Consequently, placing the DLL in the Proton tree is not a valid integration test by itself. Before implementation, inspect the exact Proton runtime's Wine loader and ntdll build to determine whether it has the corresponding builtin-module discovery path and the required ntdll export/dispatch behavior. If the required Wine-side hook is absent, the next deliverable is a compatible Wine/Proton rebuild or a documented patch set—not an Android-side path workaround.
+
+### WinNative launcher consequences
+
+The current launcher has two separate phases: `execShellCommand()` starts native ARM64EC Wine executables directly, while `extractEmulatorsDlls()` provisions CPU-emulator DLLs into the prefix's `system32`. cross86's ARM64EC frontend is a Wine builtin DLL, so the latter FEXCore copy operation is not an appropriate install mechanism. The future backend integration must explicitly separate:
+
+1. Wine builtin module deployment/registration (Wine runtime scope, version-coupled to Proton);
+2. the ARM64EC CPU backend's per-prefix selection and health check;
+3. the independent 32-bit WoW64 backend, which may remain FEXCore/WoWBox64;
+4. optional cache-service deployment and startup, disabled for the first smoke test.
+
+No source change to `Container.normalizeEmulatorFieldsForArch()` or the settings UI is justified until item 1 is resolved. Otherwise a saved `cross86` selection could be normalized away or leave a prefix with no functioning ARM64EC CPU backend.
