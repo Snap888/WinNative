@@ -470,7 +470,7 @@
     <string name="container_config_xinput_dinput_warning">Деякі ігри можуть підтримувати обидва API. Одночасне увімкнення XInput та DInput у таких іграх може спричинити проблеми з керуванням, як, наприклад, у The Binding of Isaac та серії Resident Evil.</string>
     <string name="container_config_lc_all" translatable="false">LC_ALL</string>
     <string name="container_config_dll_emulator">32-бітний емулятор</string>
-    <string name="container_config_emulator_wine_hint">Емулятор визначається версією Wine. ARM64EC використовує FEXCore, x86_64 використовує Box64.</string>
+    <string name="container_config_emulator_wine_hint">Emulator is determined by the Wine version. ARM64EC uses FEXCore; x86_64 supports Box64 and experimental Cross86 Linux.</string>
     <string name="container_config_label">Конфігурація</string>
     <string name="container_config_restart_required">Перезапустіть контейнер для застосування змін</string>
     <string name="container_config_renderer">Рендерер</string>
