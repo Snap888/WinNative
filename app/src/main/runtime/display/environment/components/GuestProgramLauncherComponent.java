@@ -27,6 +27,7 @@ import com.winlator.cmod.runtime.system.LogManager;
 import com.winlator.cmod.runtime.system.ProcessHelper;
 import com.winlator.cmod.runtime.wine.EnvVars;
 import com.winlator.cmod.runtime.wine.WineInfo;
+import com.winlator.cmod.runtime.wine.WineRegistryEditor;
 import com.winlator.cmod.shared.io.FileUtils;
 import com.winlator.cmod.shared.util.Callback;
 import java.io.BufferedReader;
@@ -660,7 +661,136 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         else contentsManager.deleteUnixLibsFromDir(profile, wineUnixDir);
       }
     }
+
+    // Cross86 is an opt-in ARM64EC 64-bit backend. FEXCore remains provisioned
+    // above for the independent 32-bit WoW64 path.
+    if (configureCross86Backend(system32dir)) containerDataChanged = true;
     if (containerDataChanged) container.saveData();
+  }
+
+  private static final String CROSS86_DLL_NAME = "cross86-arm64ec.dll";
+  private static final String CROSS86_REGISTRY_KEY = "Software\\Microsoft\\Wow64\\amd64";
+  private static final String CROSS86_BACKUP_ABSENT = "__WINNATIVE_ABSENT__";
+
+  private boolean configureCross86Backend(File system32dir) {
+    boolean requested = "1".equals(container.getExtra("cross86Enabled"));
+    boolean applied = "1".equals(container.getExtra("cross86Applied"));
+    String savedPrevious = container.getExtra("cross86PreviousModule", "");
+    File prefixDir = new File(environment.getImageFs().getRootDir(), "home/xuser/.wine");
+    File registryFile = new File(prefixDir, "system.reg");
+
+    if (!requested) {
+      if (!applied && savedPrevious.isEmpty()) return false;
+      return restoreCross86Registry(registryFile);
+    }
+
+    File dll = new File(system32dir, CROSS86_DLL_NAME);
+    try {
+      String expectedHash;
+      try (java.io.BufferedReader reader = new java.io.BufferedReader(
+          new java.io.InputStreamReader(
+              environment.getContext().getAssets().open("cross86/cross86-arm64ec.dll.sha256"),
+              java.nio.charset.StandardCharsets.US_ASCII))) {
+        expectedHash = reader.readLine();
+      }
+      if (expectedHash == null || !expectedHash.trim().matches("(?i)[0-9a-f]{64}")) {
+        throw new IOException("Invalid bundled cross86 SHA-256 manifest");
+      }
+      expectedHash = expectedHash.trim().toLowerCase(java.util.Locale.ROOT);
+
+      if (!dll.isFile() || !expectedHash.equals(sha256(dll))) {
+        if (!system32dir.isDirectory() && !system32dir.mkdirs()) {
+          throw new IOException("Unable to create Wine system32 directory: " + system32dir);
+        }
+        File staged = new File(system32dir, CROSS86_DLL_NAME + ".part");
+        staged.delete();
+        try (InputStream input = environment.getContext().getAssets().open("cross86/cross86-arm64ec.dll");
+             java.io.FileOutputStream output = new java.io.FileOutputStream(staged)) {
+          byte[] buffer = new byte[64 * 1024];
+          int read;
+          while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+          output.getFD().sync();
+        }
+        if (staged.length() < 1024 * 1024 || !expectedHash.equals(sha256(staged))) {
+          staged.delete();
+          throw new IOException("Bundled cross86 DLL failed size/SHA-256 validation");
+        }
+        if (dll.exists() && !dll.delete()) {
+          staged.delete();
+          throw new IOException("Unable to replace stale cross86 DLL");
+        }
+        if (!staged.renameTo(dll)) {
+          staged.delete();
+          throw new IOException("Unable to atomically install cross86 DLL");
+        }
+      }
+
+      if (!registryFile.isFile()) {
+        throw new IOException("Wine system.reg is missing; refusing to change ARM64EC module selection");
+      }
+
+      // Persist the rollback value before changing Wine's registry. If the process
+      // dies between the registry write and the next save, the previous selection
+      // is still recoverable on the next launch.
+      try (WineRegistryEditor registry = new WineRegistryEditor(registryFile)) {
+        String previous = registry.getStringValue(CROSS86_REGISTRY_KEY, null, null);
+        if (!applied && savedPrevious.isEmpty()) {
+          container.putExtra("cross86PreviousModule",
+              previous == null ? CROSS86_BACKUP_ABSENT : previous);
+          container.saveData();
+        }
+        registry.setStringValue(CROSS86_REGISTRY_KEY, null, CROSS86_DLL_NAME);
+        String selected = registry.getStringValue(CROSS86_REGISTRY_KEY, null, null);
+        if (!CROSS86_DLL_NAME.equalsIgnoreCase(selected)) {
+          throw new IOException("Wine registry did not retain the cross86 module override");
+        }
+      }
+
+      container.putExtra("cross86Applied", "1");
+      Log.i(TAG, "Cross86 ARM64EC backend enabled; 32-bit WoW64 remains on its configured backend");
+      return true;
+    } catch (Throwable error) {
+      Log.e(TAG, "Cross86 preflight failed; leaving Wine's previous ARM64EC backend selected", error);
+      // If this was a retry after a partial install, restore the journaled value.
+      restoreCross86Registry(registryFile);
+      return false;
+    }
+  }
+
+  private boolean restoreCross86Registry(File registryFile) {
+    String backup = container.getExtra("cross86PreviousModule", "");
+    boolean applied = "1".equals(container.getExtra("cross86Applied"));
+    if (!applied && backup.isEmpty()) return false;
+    if (!registryFile.isFile()) {
+      Log.w(TAG, "Cannot restore previous ARM64EC module: Wine system.reg is missing");
+      return false;
+    }
+    try (WineRegistryEditor registry = new WineRegistryEditor(registryFile)) {
+      if (backup.isEmpty() || CROSS86_BACKUP_ABSENT.equals(backup)) {
+        registry.removeValue(CROSS86_REGISTRY_KEY, null);
+      } else {
+        registry.setStringValue(CROSS86_REGISTRY_KEY, null, backup);
+      }
+    } catch (Throwable error) {
+      Log.e(TAG, "Failed to restore previous ARM64EC module selection", error);
+      return false;
+    }
+    container.putExtra("cross86Applied", null);
+    container.putExtra("cross86PreviousModule", null);
+    Log.i(TAG, "Restored previous ARM64EC Wine module selection");
+    return true;
+  }
+
+  private static String sha256(File file) throws Exception {
+    java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+    try (java.io.InputStream input = new java.io.FileInputStream(file)) {
+      byte[] buffer = new byte[64 * 1024];
+      int read;
+      while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
+    }
+    StringBuilder result = new StringBuilder(64);
+    for (byte value : digest.digest()) result.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
+    return result.toString();
   }
 
   public GuestProgramLauncherComponent(
