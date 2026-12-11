@@ -2,7 +2,7 @@
 
 ## Status
 
-This branch is an integration spike. It deliberately keeps Box64 and FEXCore as the production defaults. No container is switched to cross86 and no cross86 binary is loaded into Wine yet.
+This branch contains an opt-in experimental integration. Box64 and FEXCore remain the defaults. Standard x86-64 Proton can select the standalone Cross86 Linux loader through emulator64; ARM64EC Proton uses a separate Cross86 Wine-builtin DLL toggle. Neither path is yet verified on a physical Android device.
 
 Pinned source: [Snap888/cross86](https://github.com/Snap888/cross86), commit `28bf326eadd09805d5e8c3311b0ea1bea2797208` (upstream project: [asLody/cross86](https://github.com/asLody/cross86)).
 
@@ -36,16 +36,16 @@ The current code already has:
 - container settings UI in `ContainerSettingsComposeDialog`;
 - Wine/container launch infrastructure and the existing Android ARM64 native build.
 
-A real integration should be introduced as a separate backend implementation behind the existing per-container emulator selection, with Box64 remaining the fallback. Do not change the serialized defaults until a working cross86 runtime package is installed and its Wine ABI is verified.
+The launcher now routes x86-64 Proton through the Cross86 Linux ELF loader when selected, supplies an explicit CROSS86_ROOTFS, filters LD_LIBRARY_PATH and LD_PRELOAD to x86-64 guest libraries, and refuses a silent Box64 fallback if the loader is missing. ARM64EC is separate: the app stages the Cross86 builtin DLL, verifies required exports in the installed prefix ntdll.dll, and only then writes the Wine registry override. The standard defaults remain Box64/FEXCore.
 
 ## Staged implementation
 
 1. **Reproducible upstream build (this branch):** pin cross86 to the immutable commit above; build the AArch64 Linux frontend on an ARM64 Linux runner; build and archive the ARM64EC/WoW64 Wine package; retain test artifacts.
-2. **Android feasibility port:** make a dedicated Android target for the Linux frontend, audit every Linux syscall/feature against Android 15 and the target kernel, then add Android-specific host operations. Do not simply remove the `compile_error!` guard.
+2. **Android runtime validation:** run the Linux AArch64 static loader on Android 15 and test syscall, clone/thread, signal, futex, mmap/mprotect, JIT and procfs behavior. The current artifact is a Linux AArch64 ELF, not an Android-targeted JNI library.
 3. **Wine ABI proof:** identify the matching Wine/ntdll integration expected by the Windows frontends and prove loading, guest-thread setup, exceptions, context switching, memory events and shutdown in an isolated test prefix.
-4. **Runtime packaging:** install only verified artifacts into a versioned, checksummed runtime location; support rollback and preserve Box64/FEXCore.
-5. **Container integration:** add a per-container experimental backend option, compatibility validation and diagnostic reporting. Keep Box64 as automatic fallback.
-6. **Device testing:** compare correctness and performance on Snapdragon 8 Gen 2 / Adreno 740 before enabling it by default.
+4. **Runtime packaging:** install checksummed assets, expose actual launch routing in HUD/logs, and preserve Box64/FEXCore rollback paths.
+5. **Container integration:** keep the experimental selector opt-in; reject incompatible ARM64EC ntdll builds and do not silently route a selected Cross86 launch back to Box64.
+6. **Device testing:** validate x86-64 Proton and ARM64EC Proton separately on Snapdragon 8 Gen 2 / Adreno 740. Confirm guest ELF startup, Wine boot, thread/signal behavior, input/audio shims and clean shutdown.
 
 ## Build locally
 
