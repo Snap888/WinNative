@@ -64,3 +64,26 @@ LLVM_MINGW_ROOT=/path/to/llvm-mingw PROFILE=release bash scripts/package-winemu-
 ```
 
 The CI workflow added on this branch performs these reproducible build checks and uploads the outputs. A successful CI build is a build-artifact milestone, not yet proof of Android/Wine runtime compatibility.
+
+
+## Current launcher implementation (2026-12-11)
+
+### Standard x86-64 Proton
+
+- The 64-bit emulator selector can choose Cross86 Linux; 32-bit remains Box64.
+- The launcher now resolves an actual x86-64 ELF Wine loader (preferring bin/wine64 and checking ELF class/machine) instead of passing the bin/wine shell wrapper to Cross86. wineboot is invoked as the x86-64 Wine loader plus the x86-64 wineboot.exe PE; wineserver is resolved to its x86-64 ELF.
+- CROSS86_ROOTFS is set explicitly to the imagefs root. LD_LIBRARY_PATH is rebuilt from directories containing x86-64 ELF libraries, and LD_PRELOAD entries are retained only when they are x86-64 ELF files. This prevents Android/AArch64 shims and /system/lib64 from being presented as guest x86-64 libraries.
+- A selected Cross86 launch fails closed if the loader or native Wine ELF cannot be found; it no longer silently falls back to Box64. The HUD reports the selected launch route, not proof of successful translation.
+- Cross86 stdout/stderr is captured in imagefs/tmp/cross86-loader.log when the normal debug drawer is not attached.
+
+Known limitation: the current fake-input, netshim, sysvshm, OEM Vulkan and DirectAudio preload libraries are Android/AArch64 binaries. They are deliberately filtered from the x86-64 guest environment. Equivalent x86-64 guest shims or a dedicated Cross86 host-hook interface are still required to restore those integrations under Cross86. Box64 launches retain the existing preload behavior.
+
+### ARM64EC Proton
+
+- ARM64EC remains a separate path: Wine is launched natively and Cross86 is selected through the Wine builtin-module registry setting, not through the Linux ELF loader.
+- Before changing the registry, the app inspects the actual prefix system32/ntdll.dll PE export table and requires ProcessPendingCrossProcessEmulatorWork, KiUserEmulationDispatcher and __wine_unix_call_dispatcher_arm64ec. A candidate-source check alone is not treated as runtime compatibility.
+- Failed preflight restores the prior registry value and persists the rollback journal. FEXCore remains the default; the 32-bit WoW64 path is unchanged.
+
+### Validation boundary
+
+CI builds the Android APK and the upstream frontend artifacts. It does not execute Proton on an Android device. Still required on-device: x86-64 wine64 startup, wineboot/prefix update, wineserver lifecycle, guest thread/signal/JIT tests, then the ARM64EC builtin initialization and exception/context tests. Do not interpret LOADER READY or BACKEND SELECTED as proof that the guest process reached main().
