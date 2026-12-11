@@ -55,7 +55,7 @@ The current launcher path is more restrictive than the container model alone sug
 - The ARM64EC prefix normalization currently forces `emulator64=fexcore`; the 32-bit field accepts only `fexcore` or `wowbox64`.
 - FEXCore's app-config override layer writes `.fex-emu/AppConfig/*.json`; these configuration semantics are FEX-specific and cannot be reused as a cross86 configuration mechanism without an adapter.
 
-This identifies the integration seam: cross86 cannot be wired only by changing the saved `emulator64` string. The launcher must gain a backend-specific provisioning branch, install cross86's ARM64EC builtin DLL into the correct Wine module location (not blindly into `system32`), preserve FEXCore's 32-bit WoW64 path where needed, and report/rollback failed initialization. The exact builtin-module registration and ntdll hand-off still need proof against the bundled Proton source. No runtime selector is enabled in this milestone.
+This identifies the integration seam: cross86 cannot be wired only by changing the saved `emulator64` string. The launcher must gain a backend-specific provisioning branch, install cross86's ARM64EC builtin DLL into the correct Wine module location (not blindly into `system32`), preserve FEXCore's 32-bit WoW64 path where needed, and report/rollback failed initialization. The exact builtin-module registration and ntdll hand-off still need proof against the bundled Proton source. Current branch status: an opt-in Cross86 Linux selector is exposed for standard x86-64 Proton; ARM64EC uses a separate opt-in builtin-DLL switch. The Linux loader is packaged as a static AArch64 ELF, while the ARM64EC DLL is installed into the Wine prefix and selected through Wine's registry seam. Neither path is considered device-validated.
 
 The pinned ARM64EC frontend source also exposes concrete ABI dependencies that need version-by-version verification:
 
@@ -69,9 +69,9 @@ These are hard runtime compatibility gates, not packaging details. The exact Pro
 
 
 
-Therefore the first realistic WinNative integration target for cross86 is **an experimental alternative to FEXCore inside an ARM64EC Wine prefix**, not a drop-in replacement for Box64 in the standard x86_64 Wine prefix. The cross86 ARM64EC frontend is the closest architectural match. The WoW64 frontend may provide the 32-bit translation path, but that must be verified against the exact Wine runtime.
+Therefore there are two distinct experimental targets: **Cross86 Linux frontend for standard x86-64 Proton**, and **Cross86 ARM64EC builtin frontend as an alternative to FEXCore inside an ARM64EC Wine prefix**. The first is not a Wine builtin DLL; the second is not a standalone Linux loader. The cross86 ARM64EC frontend is the closest architectural match. The WoW64 frontend may provide the 32-bit translation path, but that must be verified against the exact Wine runtime.
 
-A future backend identifier (for example `cross86`) will require coordinated changes to emulator normalization, runtime/package installation, Wine launch environment and per-container settings. Do not add the identifier to saved settings until the launcher can actually provision and initialize the backend; current normalization would coerce it back to FEXCore.
+The current experimental backend identifier is `cross86` for the x86-64 Linux-loader path. ARM64EC continues to store FEXCore in emulator64 and uses a separate cross86Enabled toggle so the Linux ELF loader can never be selected for ARM64EC Wine.
 
 The WinNative content manager currently has explicit content types only for Wine, Proton, graphics drivers, Box64, WoWBox64 and FEXCore. The eventual isolated implementation therefore needs a dedicated cross86 content profile (or a deliberately versioned extension of the ARM64EC Proton package), with trusted-file validation and install/remove semantics. It must not reuse FEXCore's trusted-file list or overwrite its DLLs.
 
