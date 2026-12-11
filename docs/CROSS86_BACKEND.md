@@ -72,11 +72,11 @@ The CI workflow added on this branch performs these reproducible build checks an
 
 - The 64-bit emulator selector can choose Cross86 Linux; 32-bit remains Box64.
 - The launcher now resolves an actual x86-64 ELF Wine loader (preferring bin/wine64 and checking ELF class/machine) instead of passing the bin/wine shell wrapper to Cross86. wineboot is invoked as the x86-64 Wine loader plus the x86-64 wineboot.exe PE; wineserver is resolved to its x86-64 ELF.
-- CROSS86_ROOTFS is set explicitly to the imagefs root. LD_LIBRARY_PATH is rebuilt from directories containing x86-64 ELF libraries, and LD_PRELOAD entries are retained only when they are x86-64 ELF files. This prevents Android/AArch64 shims and /system/lib64 from being presented as guest x86-64 libraries.
+- CROSS86_ROOTFS is set explicitly to the imagefs root. LD_LIBRARY_PATH is rebuilt from directories containing x86-64 ELF libraries, and LD_PRELOAD entries are retained only when they are x86-64 ELF files. This prevents Android/AArch64 shims and /system/lib64 from being presented as guest x86-64 libraries. AArch64 preload modules are moved to BOX64_LD_PRELOAD and BOX64_LD_LIBRARY_PATH is retained so the independent 32-bit Box64/WoW64 path can still use its host shims.
 - A selected Cross86 launch fails closed if the loader or native Wine ELF cannot be found; it no longer silently falls back to Box64. The HUD reports the selected launch route, not proof of successful translation.
 - Cross86 stdout/stderr is captured in imagefs/tmp/cross86-loader.log when the normal debug drawer is not attached.
 
-Known limitation: the current fake-input, netshim, sysvshm, OEM Vulkan and DirectAudio preload libraries are Android/AArch64 binaries. They are deliberately filtered from the x86-64 guest environment. Equivalent x86-64 guest shims or a dedicated Cross86 host-hook interface are still required to restore those integrations under Cross86. Box64 launches retain the existing preload behavior.
+Known limitation: the current fake-input, netshim, sysvshm, OEM Vulkan and DirectAudio preload libraries are Android/AArch64 binaries. They are excluded from the x86-64 guest LD_PRELOAD and forwarded through BOX64_LD_PRELOAD for Box64 child processes. Equivalent x86-64 guest shims or a dedicated Cross86 host-hook interface are still required to restore those integrations inside the Cross86-translated Wine process. The 32-bit Box64/WoW64 path retains its native preload hooks.
 
 ### ARM64EC Proton
 
