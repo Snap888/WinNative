@@ -258,3 +258,81 @@ jobs:
       - name: Check cross86 imports against Wine ntdll source ABI
         run: |
           bash scripts/check-cross86-wine-abi.sh third_party/cross86 third_party/proton-wine
+
+  android-test-apk:
+    name: Build WinNative Cross86 test APK
+    needs: wine-frontends
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout WinNative
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Pull Git LFS assets
+        run: git lfs pull
+
+      - name: Download cross86 ARM64EC package
+        uses: actions/download-artifact@v4
+        with:
+          name: cross86-wine-arm64ec-wow64
+          path: ${{ runner.temp }}/cross86-package
+
+      - name: Embed and verify cross86 ARM64EC DLL
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zstd
+          archive="$(find "${RUNNER_TEMP}/cross86-package" -maxdepth 1 -name 'cross86-*.tzst' -print -quit)"
+          test -n "$archive"
+          stage="$(mktemp -d)"
+          trap 'rm -rf "$stage"' EXIT
+          tar --zstd -xf "$archive" -C "$stage"
+          test -s "$stage/cross86-arm64ec.dll"
+          mkdir -p app/src/main/assets/cross86
+          install -m 0644 "$stage/cross86-arm64ec.dll" app/src/main/assets/cross86/cross86-arm64ec.dll
+          sha256sum app/src/main/assets/cross86/cross86-arm64ec.dll | awk '{print $1}' > app/src/main/assets/cross86/cross86-arm64ec.dll.sha256
+          test "$(wc -c < app/src/main/assets/cross86/cross86-arm64ec.dll.sha256)" -ge 64
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Install Rust Android target
+        run: rustup target add aarch64-linux-android
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: true
+
+      - name: Build Standard debug APK with cross86
+        timeout-minutes: 50
+        env:
+          GRADLE_OPTS: -Xmx4g -XX:+UseG1GC
+          VERSION_NAME: Cross86-Test
+        run: ./gradlew :app:assembleStandardDebug --build-cache --parallel -x lint
+
+      - name: Verify APK contains cross86 payload
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/standard/debug/standard.apk"
+          test -s "$apk"
+          unzip -l "$apk" | grep -q 'assets/cross86/cross86-arm64ec.dll'
+          unzip -l "$apk" | grep -q 'assets/cross86/cross86-arm64ec.dll.sha256'
+          mkdir -p artifacts
+          cp "$apk" "artifacts/WinNative-Cross86-Test-${GITHUB_SHA::8}.apk"
+
+      - name: Upload Cross86 test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: winnative-cross86-test-apk
+          path: artifacts/*.apk
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
