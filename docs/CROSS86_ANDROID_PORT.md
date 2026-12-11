@@ -37,18 +37,29 @@ The upstream README documents build commands and supported target families, but 
 
 ## WinNative integration points
 
-WinNative's container model already stores separate `emulator` and `emulator64` values, with Box64 defaults, and has FEXCore/Box64 managers and per-container settings. This gives a future location for a cross86 backend selection, but the option must remain hidden/disabled until the backend is installed and runtime-validated.
+A key finding from the current `fg-fsr` branch is that WinNative already distinguishes two Wine prefix architectures:
+
+- Standard `x86_64` Wine prefixes use Box64.
+- `arm64ec` Wine prefixes use FEXCore for the 64-bit CPU backend; the 32-bit side allows FEXCore or WoWBox64.
+
+This is implemented in `ContainerManager.createContainer()` and enforced by `Container.normalizeEmulatorFieldsForArch()`. The latter currently forces `emulator64 = fexcore` for ARM64EC prefixes. WinNative also has ARM64EC-aware Wine metadata, prefix-pack extraction and checks for ARM64/ARM64EC PE machine types.
+
+Therefore the first realistic WinNative integration target for cross86 is **an experimental alternative to FEXCore inside an ARM64EC Wine prefix**, not a drop-in replacement for Box64 in the standard x86_64 Wine prefix. The cross86 ARM64EC frontend is the closest architectural match. The WoW64 frontend may provide the 32-bit translation path, but that must be verified against the exact Wine runtime.
+
+A future backend identifier (for example `cross86`) will require coordinated changes to emulator normalization, runtime/package installation, Wine launch environment and per-container settings. Do not add the identifier to saved settings until the launcher can actually provision and initialize the backend; current normalization would coerce it back to FEXCore.
+
+The Windows frontends are Wine-side PE modules. They are not Android JNI libraries and must never be copied into `jniLibs`.
 
 The Linux loader is not a substitute for Windows PE execution. Windows games require Wine's PE loader, ntdll integration and the correct WoW64/ARM64EC CPU backend. Graphics remain on the existing DXVK/VKD3D -> Vulkan -> Turnip path.
 
 ## Required next engineering steps
 
-1. Pin and inspect the exact Wine source/revision and patches used by WinNative.
-2. Build a symbol/import/ABI compatibility report for `cross86-wow64.dll` and `cross86-arm64ec.dll` against that Wine build.
-3. Establish a minimal Wine prefix test with a trivial x86-64 PE console program; validate CPU backend initialization, one guest thread, exception/context handling, memory notifications and clean shutdown.
+1. Identify the exact ARM64EC Wine/Proton package and source revision used by WinNative; distinguish it from the default `proton-9.0-x86_64` runtime.
+2. Build a symbol/import/ABI compatibility report for `cross86-wow64.dll` and `cross86-arm64ec.dll` against that ARM64EC Wine build, including required ntdll patches and CPU-emulator loader registration.
+3. Establish a minimal ARM64EC Wine prefix test with a trivial x86-64 PE console program; validate CPU backend initialization, one guest thread, exception/context handling, memory notifications and clean shutdown. Compare the exact contract currently used by FEXCore.
 4. Separately create an Android-specific host-call layer for the Linux frontend. Keep Linux-only process-launch code separate from reusable translator/runtime components.
 5. Cross-compile the Android layer for `aarch64-linux-android`, then run on Android 15. Compile success alone is insufficient: run syscall/JIT/thread/signal smoke tests on-device.
-6. Only after those tests pass, add an experimental per-container cross86 option and retain automatic Box64 fallback.
+6. Only after those tests pass, add an experimental `cross86` alternative for the ARM64EC 64-bit backend, retain FEXCore fallback, and leave standard x86_64/Box64 containers unchanged.
 
 ## Acceptance criteria
 
