@@ -749,6 +749,18 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       if (!registryFile.isFile()) {
         throw new IOException("Wine system.reg is missing; refusing to change ARM64EC module selection");
       }
+      File ntdll = new File(system32dir, "ntdll.dll");
+      String[] requiredExports = new String[] {
+          "ProcessPendingCrossProcessEmulatorWork",
+          "KiUserEmulationDispatcher",
+          "__wine_unix_call_dispatcher_arm64ec"
+      };
+      for (String symbol : requiredExports) {
+        if (!hasPeExport(ntdll, symbol)) {
+          throw new IOException("Selected Proton ARM64EC runtime is not Cross86 ABI-compatible: ntdll.dll lacks export " + symbol);
+        }
+      }
+      Log.i(TAG, "Cross86 ARM64EC runtime ABI gate passed: " + ntdll.getAbsolutePath());
 
       // Persist the rollback value before changing Wine's registry. If the process
       // dies between the registry write and the next save, the previous selection
@@ -798,8 +810,81 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     }
     container.putExtra("cross86Applied", null);
     container.putExtra("cross86PreviousModule", null);
+    container.saveData();
     Log.i(TAG, "Restored previous ARM64EC Wine module selection");
     return true;
+  }
+
+  /** Inspect named exports in the actual installed PE image, not only candidate source files. */
+  private static boolean hasPeExport(File image, String expectedName) {
+    if (image == null || !image.isFile()) return false;
+    try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(image, "r")) {
+      if (file.readUnsignedShort() != 0x5a4d) return false;
+      file.seek(0x3c);
+      long peOffset = Integer.toUnsignedLong(file.readInt());
+      if (peOffset + 24 > file.length()) return false;
+      file.seek(peOffset);
+      if (file.readInt() != 0x00004550) return false;
+      file.seek(peOffset + 6);
+      int sectionCount = file.readUnsignedShort();
+      file.seek(peOffset + 20);
+      int optionalSize = file.readUnsignedShort();
+      long optionalOffset = peOffset + 24;
+      if (optionalOffset + optionalSize > file.length()) return false;
+      file.seek(optionalOffset);
+      int magic = file.readUnsignedShort();
+      long directoryOffset = magic == 0x20b ? 112 : magic == 0x10b ? 96 : -1;
+      if (directoryOffset < 0 || optionalSize < directoryOffset + 8) return false;
+      long exportRva = readPeU32(file, optionalOffset + directoryOffset);
+      if (exportRva == 0) return false;
+      long sectionTable = optionalOffset + optionalSize;
+      long exportOffset = peRvaToOffset(file, sectionTable, sectionCount, exportRva);
+      if (exportOffset < 0 || exportOffset + 40 > file.length()) return false;
+      long nameCount = readPeU32(file, exportOffset + 24);
+      long namesRva = readPeU32(file, exportOffset + 32);
+      if (nameCount > 200000) return false;
+      long namesOffset = peRvaToOffset(file, sectionTable, sectionCount, namesRva);
+      if (namesOffset < 0 || namesOffset + nameCount * 4 > file.length()) return false;
+      for (long i = 0; i < nameCount; i++) {
+        long nameRva = readPeU32(file, namesOffset + i * 4);
+        long nameOffset = peRvaToOffset(file, sectionTable, sectionCount, nameRva);
+        if (nameOffset < 0 || nameOffset >= file.length()) continue;
+        file.seek(nameOffset);
+        StringBuilder name = new StringBuilder();
+        for (int n = 0; n < 512 && file.getFilePointer() < file.length(); n++) {
+          int value = file.read();
+          if (value <= 0) break;
+          name.append((char) value);
+        }
+        if (expectedName.contentEquals(name)) return true;
+      }
+    } catch (Throwable ignored) {
+      return false;
+    }
+    return false;
+  }
+
+  private static long readPeU32(java.io.RandomAccessFile file, long offset) throws IOException {
+    file.seek(offset);
+    return Integer.toUnsignedLong(file.readInt());
+  }
+
+  private static long peRvaToOffset(java.io.RandomAccessFile file, long sectionTable,
+      int sectionCount, long rva) throws IOException {
+    for (int i = 0; i < sectionCount; i++) {
+      long section = sectionTable + (long) i * 40;
+      if (section + 40 > file.length()) return -1;
+      long virtualSize = readPeU32(file, section + 8);
+      long virtualAddress = readPeU32(file, section + 12);
+      long rawSize = readPeU32(file, section + 16);
+      long rawPointer = readPeU32(file, section + 20);
+      long span = Math.max(virtualSize, rawSize);
+      if (rva >= virtualAddress && rva - virtualAddress < span) {
+        long offset = rawPointer + (rva - virtualAddress);
+        return offset < file.length() ? offset : -1;
+      }
+    }
+    return -1;
   }
 
   private static String sha256(File file) throws Exception {
