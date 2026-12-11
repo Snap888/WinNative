@@ -201,3 +201,23 @@ Added `scripts/check-cross86-wine-abi.sh` and a dedicated `wine-abi-source-gate`
 - the candidate `signal_arm64ec.c` contains CPU-area access, cross-process work-list setup, process/thread initialization and dispatcher implementation markers.
 
 This makes the source-level compatibility check repeatable in CI. It intentionally reports only a static ABI/source pass: it does not inspect the bundled LFS archive, prove that the archive came from this source revision, compile Wine, or establish Android runtime compatibility.
+
+
+### ARM64EC module selection and deployment path
+
+The Proton 9 source audit resolved the module-loading question. In `dlls/ntdll/loader.c`, `load_arm64ec_module()` reads the default string value from:
+
+`HKLM\\Software\\Microsoft\\Wow64\\amd64`
+
+If the value is absent, Wine falls back to `C:\\windows\\system32\\libarm64ecfex.dll`. It then calls `load_dll()` on the selected module and passes the loaded image to `arm64ec_process_init()`. This is the supported selection seam; WinNative does not need to replace or patch Wine's loader just to choose another ARM64EC module.
+
+For an experimental cross86 prefix, the intended selection is therefore:
+
+1. Deploy the built `cross86-arm64ec.dll` to the prefix's `C:\\windows\\system32` under its exact basename.
+2. Set the default string value at `HKLM\\Software\\Microsoft\\Wow64\\amd64` to `cross86-arm64ec.dll`.
+3. Keep the WoW64/32-bit emulator selection independent; do not remove `libwow64fex.dll` or `wowbox64.dll` as part of the 64-bit switch.
+4. On failure, restore the prior registry value and the original `libarm64ecfex.dll` selection before launching the prefix again.
+
+The cross86 DLL exports the callback family that this Wine source resolves dynamically: `BTCpu64FlushInstructionCache`, `BTCpu64IsProcessorFeaturePresent`, `BTCpu64NotifyMemoryDirty`, `BTCpu64NotifyReadFile`, `BeginSimulation`, memory notification callbacks, process/thread lifecycle callbacks and `UpdateProcessorInformation`. The candidate Wine source looks up the same callback names in `arm64ec_process_init()`.
+
+This establishes a source-level module selection seam and matching callback names. It still does **not** establish that WinNative's bundled Proton archive contains this exact loader/ntdll implementation, nor that the cross86 module's import/export behavior has been validated in a running prefix. Before adding a user-facing backend selector, the next runtime gate is to build/reproduce a Proton package from the pinned candidate source, install the cross86 DLL, write the registry override, and boot a minimal ARM64EC/x64 PE test while capturing Wine logs. The registry change must be transactional and rolled back if preflight fails.
