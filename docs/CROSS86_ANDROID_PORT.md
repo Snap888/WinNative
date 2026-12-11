@@ -37,7 +37,9 @@ The upstream ARM64EC build script links the frontend with the Wine builtin DLL m
 
 ## WinNative integration points
 
-A key finding from the current `fg-fsr` branch is that WinNative already distinguishes two Wine prefix architectures:
+A key finding from the current `fg-fsr` branch is that WinNative already bundles an ARM64EC runtime: `app/src/main/assets/proton-9.0-arm64ec.txz` and its matching `proton-9.0-arm64ec_container_pattern.tzst`. The repository also contains ARM64EC-specific DirectAudio runtime assets. This means the first test can use an existing ARM64EC prefix rather than requiring a new Wine build from scratch.
+
+WinNative already distinguishes two Wine prefix architectures:
 
 - Standard `x86_64` Wine prefixes use Box64.
 - `arm64ec` Wine prefixes use FEXCore for the 64-bit CPU backend; the 32-bit side allows FEXCore or WoWBox64.
@@ -54,12 +56,13 @@ The Linux loader is not a substitute for Windows PE execution. Windows games req
 
 ## Required next engineering steps
 
-1. Identify the exact ARM64EC Wine/Proton package and source revision used by WinNative; distinguish it from the default `proton-9.0-x86_64` runtime.
+1. Unpack and inspect the bundled `proton-9.0-arm64ec.txz` runtime and prefix pattern; identify the exact Wine/Proton source revision and the location/registration path for Wine builtin modules. Distinguish this runtime from the default `proton-9.0-x86_64`.
 2. Build a symbol/import/ABI compatibility report for `cross86-wow64.dll` and `cross86-arm64ec.dll` against that ARM64EC Wine build, including required ntdll patches and CPU-emulator loader registration.
 3. Establish a minimal ARM64EC Wine prefix test with a trivial x86-64 PE console program; validate CPU backend initialization, one guest thread, exception/context handling, memory notifications and clean shutdown. Compare the exact contract currently used by FEXCore.
-4. Separately create an Android-specific host-call layer for the Linux frontend. Keep Linux-only process-launch code separate from reusable translator/runtime components.
-5. Cross-compile the Android layer for `aarch64-linux-android`, then run on Android 15. Compile success alone is insufficient: run syscall/JIT/thread/signal smoke tests on-device.
-6. Only after those tests pass, add an experimental `cross86` alternative for the ARM64EC 64-bit backend, retain FEXCore fallback, and leave standard x86_64/Box64 containers unchanged.
+4. Compile the reusable `runtime`, `backend-aarch64` and `translator-config` crates for `aarch64-linux-android` as an initial portability probe. This does not compile the Linux frontend or prove runtime compatibility.
+5. Separately create an Android-specific host-call layer for the Linux frontend. Keep Linux-only process-launch code separate from reusable translator/runtime components.
+6. Cross-compile the Android layer for `aarch64-linux-android`, then run on Android 15. Compile success alone is insufficient: run syscall/JIT/thread/signal smoke tests on-device.
+7. Only after those tests pass, add an experimental `cross86` alternative for the ARM64EC 64-bit backend, retain FEXCore fallback, and leave standard x86_64/Box64 containers unchanged.
 
 ## Acceptance criteria
 
