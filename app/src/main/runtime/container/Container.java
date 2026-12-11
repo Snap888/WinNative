@@ -685,9 +685,10 @@ public class Container {
 
     // Coerce emulator/emulator64 to values that are valid for the prefix's arch.
     // ARM64EC: 64-bit JIT is always FEXCore today; 32-bit JIT is FEXCore or wowbox64.
-    // x86_64: both are box64. Anything else is legacy/invalid (e.g. literal "Box64"
-    // string from pre-split builds, "FEXCore" hand-edited into x86_64 JSON, empty,
-    // null, or mixed case). Normalizing here means every read path — launcher,
+    // x86_64: 32-bit remains Box64; 64-bit may use Box64 or experimental Cross86 Linux.
+    // Anything else is legacy/invalid (e.g. literal "Box64" from pre-split builds,
+    // "FEXCore" hand-edited into x86_64 JSON, empty, null, or mixed case).
+    // Normalizing here means every read path — launcher,
     // settings dialogs, shortcut overrides — sees a clean value without us having
     // to add defensive parsing scattered around the code. The next user-initiated
     // saveData() persists the cleaned value to disk; we deliberately don't write
