@@ -465,6 +465,10 @@ class ContainerSettingsComposeDialog @JvmOverloads constructor(
 
         state.fullscreenStretched.value = c?.isFullscreenStretched() ?: false
         state.useUnixLibs.value = c?.isUseUnixLibs() ?: true
+        state.cross86Enabled.value = c?.getExtra("cross86Enabled") == "1"
+        state.cross86Available.value = try {
+            context.assets.open("cross86/cross86-arm64ec.dll").use { true }
+        } catch (_: Exception) { false }
 
         // Steam fields are shortcut-only in the UI; leave any existing steam
         // state on the container untouched — saveSettings() skips them.
@@ -941,6 +945,7 @@ class ContainerSettingsComposeDialog @JvmOverloads constructor(
             )
             c.setEmulator(emulator)
             c.setEmulator64(emulator64)
+            c.putExtra("cross86Enabled", if (state.cross86Enabled.value && state.cross86Available.value) "1" else "0")
             c.setWinComponents(wincomponents)
             c.setDrives(drivesString)
             // an existing prefix owns the drive list, so write it there too
@@ -1015,6 +1020,8 @@ class ContainerSettingsComposeDialog @JvmOverloads constructor(
 
                 ContainerCreation.createContainerAsync(manager, contentsManager, data) { newContainer ->
                     if (newContainer != null) {
+                        newContainer.putExtra("cross86Enabled", if (state.cross86Enabled.value && state.cross86Available.value) "1" else "0")
+                        newContainer.saveData()
                         // Container.loadData() ignores unknown top-level keys, so extras must be set post-creation.
                         newContainer.putExtra(
                             "swapRB",
