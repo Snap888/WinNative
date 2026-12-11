@@ -1109,7 +1109,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     }
     Log.i(TAG, "Cross86 guest env rootfs=" + rootDir.getAbsolutePath()
         + " LD_LIBRARY_PATH=" + envVars.get("LD_LIBRARY_PATH")
-        + " nativePreloadsFiltered=" + (preload != null && !preload.equals(filtered)));
+        + " guestPreload=" + guestPreload
+        + " BOX64_LD_PRELOAD=" + envVars.get("BOX64_LD_PRELOAD"));
   }
 
   private static String toCross86GuestPath(File rootDir, File file) {
