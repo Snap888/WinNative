@@ -962,8 +962,6 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     java.util.ArrayList<String> paths = new java.util.ArrayList<>();
     addExistingGuestLibraryPath(paths, new File(rootDir, "usr/lib/x86_64-linux-gnu"));
     addExistingGuestLibraryPath(paths, new File(rootDir, "lib/x86_64-linux-gnu"));
-    addExistingGuestLibraryPath(paths, new File(rootDir, "usr/lib64"));
-    addExistingGuestLibraryPath(paths, new File(rootDir, "lib64"));
     if (protonRoot != null) {
       addExistingGuestLibraryPath(paths, new File(protonRoot, "lib"));
       addExistingGuestLibraryPath(paths, new File(protonRoot, "lib64"));
@@ -981,7 +979,18 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   }
 
   private static void addExistingGuestLibraryPath(java.util.List<String> paths, File dir) {
-    if (dir != null && dir.isDirectory() && !paths.contains(dir.getAbsolutePath())) paths.add(dir.getAbsolutePath());
+    if (dir != null && dir.isDirectory() && containsX86_64Elf(dir)
+        && !paths.contains(dir.getAbsolutePath())) paths.add(dir.getAbsolutePath());
+  }
+
+  private static boolean containsX86_64Elf(File directory) {
+    File[] entries = directory.listFiles();
+    if (entries == null) return false;
+    int limit = Math.min(entries.length, 2048);
+    for (int i = 0; i < limit; i++) {
+      if (isX86_64Elf(entries[i])) return true;
+    }
+    return false;
   }
 
   private static String filterCross86Preload(String preload) {
