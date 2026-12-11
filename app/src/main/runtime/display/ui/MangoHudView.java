@@ -76,6 +76,7 @@ public class MangoHudView extends View {
   private static volatile boolean cross86Prepared;
   private static volatile boolean cross86LinuxRequested;
   private static volatile boolean cross86LinuxPrepared;
+  private static volatile boolean cross86LinuxActive;
 
   public static void setCross86Diagnostics(boolean requested, boolean prepared) {
     cross86Requested = requested;
@@ -83,8 +84,13 @@ public class MangoHudView extends View {
   }
 
   public static void setCross86LinuxDiagnostics(boolean requested, boolean prepared) {
+    setCross86LinuxDiagnostics(requested, prepared, false);
+  }
+
+  public static void setCross86LinuxDiagnostics(boolean requested, boolean prepared, boolean active) {
     cross86LinuxRequested = requested;
     cross86LinuxPrepared = requested && prepared;
+    cross86LinuxActive = requested && prepared && active;
   }
 
   // Original ten elements plus both clock cells on; the rest opt-in.
@@ -1415,7 +1421,9 @@ public class MangoHudView extends View {
           preparation = prepared
               ? "Cross86 Linux: LOADER READY | SHA256: OK"
               : "Cross86 Linux: LOADER MISSING";
-          runtime = "ELF: UNKNOWN | TRANSLATION: UNKNOWN";
+          runtime = cross86LinuxActive
+              ? "BACKEND: CROSS86 ACTIVE | TRANSLATION: UNKNOWN"
+              : "BACKEND: NOT ACTIVE | TRANSLATION: UNKNOWN";
         } else {
           prepared = cross86Prepared;
           preparation = prepared
