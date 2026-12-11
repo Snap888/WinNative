@@ -662,9 +662,15 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       }
     }
 
-    // Cross86 is an opt-in ARM64EC 64-bit backend. FEXCore remains provisioned
-    // above for the independent 32-bit WoW64 path.
-    if (configureCross86Backend(system32dir)) containerDataChanged = true;
+    // Resolve the ARM64EC 64-bit backend per shortcut. The registry override is
+    // prefix-scoped, so it is applied immediately before this Wine session starts.
+    // FEXCore remains provisioned above for the independent 32-bit WoW64 path.
+    boolean cross86Requested = "1".equals(container.getExtra("cross86Enabled"));
+    if (shortcut != null) {
+      cross86Requested = "1".equals(
+          shortcut.getSettingExtra("cross86Enabled", cross86Requested ? "1" : "0"));
+    }
+    if (configureCross86Backend(system32dir, cross86Requested)) containerDataChanged = true;
     if (containerDataChanged) container.saveData();
   }
 
@@ -672,8 +678,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   private static final String CROSS86_REGISTRY_KEY = "Software\\Microsoft\\Wow64\\amd64";
   private static final String CROSS86_BACKUP_ABSENT = "__WINNATIVE_ABSENT__";
 
-  private boolean configureCross86Backend(File system32dir) {
-    boolean requested = "1".equals(container.getExtra("cross86Enabled"));
+  private boolean configureCross86Backend(File system32dir, boolean requested) {
     boolean applied = "1".equals(container.getExtra("cross86Applied"));
     String savedPrevious = container.getExtra("cross86PreviousModule", "");
     File prefixDir = new File(environment.getImageFs().getRootDir(), "home/xuser/.wine");
