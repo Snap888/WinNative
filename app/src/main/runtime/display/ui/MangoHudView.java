@@ -1422,7 +1422,7 @@ public class MangoHudView extends View {
               ? "Cross86 Linux: LOADER READY | SHA256: OK"
               : "Cross86 Linux: LOADER MISSING";
           runtime = cross86LinuxActive
-              ? "BACKEND: CROSS86 ACTIVE | TRANSLATION: UNKNOWN"
+              ? "BACKEND: CROSS86 SELECTED | TRANSLATION: UNKNOWN"
               : "BACKEND: NOT ACTIVE | TRANSLATION: UNKNOWN";
         } else {
           prepared = cross86Prepared;
