@@ -409,10 +409,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     FEXCorePresetManager.normalizeSmcChecksEnvVars(envVars, this.envVars);
     if (isCross86LinuxSelected()) prepareCross86LinuxEnvironment(envVars, rootDir, new File(winePath).getParentFile());
 
-    // For arm64ec Wine builds the wine binary is native ARM64 — call it directly
-    // with a fully-qualified path. Wrapping with box64 causes it to fail ELF
-    // header detection and adds overhead.
-    // For non-arm64ec, box64 translates the x86_64 Wine binary.
+    // ARM64EC Wine is native ARM64 and is called directly. For x86-64 Proton,
+    // the selected backend (Cross86 or Box64) wraps the guest command below.
     String finalCommand;
     if (wineInfo != null && wineInfo.isArm64EC()) {
       // Resolve bare "wine" or "wineserver" to full path under the Wine bin directory
@@ -950,6 +948,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   }
 
   private boolean isCross86LinuxSelected() {
+    // The Linux ELF loader is only for x86-64 Proton. ARM64EC uses the
+    // separate Wine builtin DLL selection path and must never enter this branch.
+    if (wineInfo != null && wineInfo.isArm64EC()) return false;
     String selected = container == null ? "" : container.getEmulator64();
     if (shortcut != null) selected = shortcut.getSettingExtra("emulator64", selected);
     return "cross86".equalsIgnoreCase(selected == null ? "" : selected.trim());
@@ -1684,6 +1685,11 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         command = command + part + " ";
       }
       command = command.trim();
+      if (cross86LinuxRequested) {
+        command = cross86LinuxLoader.getAbsolutePath() + " " + command;
+        cross86LinuxActive = true;
+        Log.i(TAG, "Cross86 Linux wrapped custom launch command: " + command);
+      }
     }
 
     File box64File = new File(rootDir, "/usr/bin/box64");
