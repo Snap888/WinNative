@@ -2974,5 +2974,8 @@ Zainstalowana ścieżka:
     <string name="settings_drivers_routed">Rozpoznano sterownik i zainstalowano dla %1$s.</string>
     <string name="linux_child_processes_message">Android ogranicza liczbę procesów w tle aplikacji, a sesja Linuksa uruchamia ich znacznie więcej: Steam lub gra mogą zostać zamknięte w trakcie grania. Włącz „Wyłącz ograniczenia procesów podrzędnych” w opcjach programisty. Otworzyć je teraz?</string>
     <string name="linux_child_processes_adb">Android ogranicza liczbę procesów w tle aplikacji, a sesja Linuksa uruchamia ich znacznie więcej: Steam lub gra mogą zostać zamknięte w trakcie grania. Ta wersja Androida nie ma takiego przełącznika. Na komputerze wykonaj:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">Backend Cross86 dla ARM64EC</string>
+    <string name="container_cross86_enable">Użyj Cross86 do translacji 64-bitowej</string>
+    <string name="container_cross86_unavailable">Ta kompilacja nie zawiera Cross86. Zainstaluj testową kompilację Cross86, aby ją włączyć.</string>
 </resources>
 
