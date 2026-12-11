@@ -73,6 +73,17 @@ Therefore the first realistic WinNative integration target for cross86 is **an e
 
 A future backend identifier (for example `cross86`) will require coordinated changes to emulator normalization, runtime/package installation, Wine launch environment and per-container settings. Do not add the identifier to saved settings until the launcher can actually provision and initialize the backend; current normalization would coerce it back to FEXCore.
 
+The WinNative content manager currently has explicit content types only for Wine, Proton, graphics drivers, Box64, WoWBox64 and FEXCore. The eventual isolated implementation therefore needs a dedicated cross86 content profile (or a deliberately versioned extension of the ARM64EC Proton package), with trusted-file validation and install/remove semantics. It must not reuse FEXCore's trusted-file list or overwrite its DLLs.
+
+Recommended implementation sequence once the Proton ABI audit is complete:
+
+1. Add a cross86 content profile for the ARM64EC builtin module and optional cache service; validate architecture, builtin marker, required ntdll imports and package checksum before extraction.
+2. Add an ARM64EC-only backend field with explicit values `fexcore` and `cross86`; update `Container.normalizeEmulatorFieldsForArch()` and shortcut overrides without changing x86_64 normalization.
+3. In `GuestProgramLauncherComponent.extractEmulatorsDlls()`, provision cross86 separately from FEXCore, retain the existing 32-bit FEXCore/WoWBox64 selection, and avoid placing the ARM64EC builtin DLL in `system32` unless the exact Proton loader contract requires it.
+4. Add a launch-time capability/ABI check and a rollback path that restores the previous FEXCore configuration if cross86 initialization fails. Keep the shared cache service disabled by default for the first smoke test.
+5. Only then expose the setting in the ARM64EC container UI and add localized strings for every shipped locale.
+
+
 The Windows frontends are Wine-side PE modules. They are not Android JNI libraries and must never be copied into `jniLibs`.
 
 The Linux loader is not a substitute for Windows PE execution. Windows games require Wine's PE loader, ntdll integration and the correct WoW64/ARM64EC CPU backend. Graphics remain on the existing DXVK/VKD3D -> Vulkan -> Turnip path.
