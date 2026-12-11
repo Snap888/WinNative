@@ -168,3 +168,25 @@ The repository's `proton-9.0-arm64ec.txz` is a Git LFS object (64,654,348 bytes;
 The public Nightlies package notes identify a related `proton-9.0-arm64ec.wcp` as compiled by Xnick417x and publish SHA-256 `f8a99fed387f1b097009129dc49368c8f500927640a9d4c7a192d850b1b2068c` (69,970,812 bytes). WinNative's TXZ object has a different size and digest, so it cannot be treated as the exact same archive; it may be a repack or a distinct build. Neither label nor public package note establishes whether the Wine 9.13 ARM64EC ntdll changes were backported into the WinNative object.
 
 This leaves a concrete verification task: extract the LFS TXZ in a runtime with access to the asset, identify its `ntdll.dll` and build metadata, and inspect its ARM64EC export table for `ProcessPendingCrossProcessEmulatorWork` plus the related dispatcher/callback support. Until that binary-level check is completed, mark the bundled Proton runtime **ABI unknown**, not compatible or incompatible.
+
+
+### A Proton 9 ARM64EC source tree with the required backport exists
+
+Further source-level investigation found a public Proton 9 ARM64EC development tree at [The412Banner/proton-wine, branch `feat/p9-combined`](https://github.com/The412Banner/proton-wine/tree/feat/p9-combined). Its `dlls/ntdll/ntdll.spec` includes all of the following ARM64EC entries:
+
+- `ProcessPendingCrossProcessEmulatorWork`;
+- `KiUserEmulationDispatcher`;
+- the private `__wine_unix_call_dispatcher_arm64ec` symbol.
+
+Its `dlls/ntdll/signal_arm64ec.c` also contains the ARM64EC CPU-area access through `NtCurrentTeb()->ChpeV2CpuAreaInfo`, cross-process work-list setup, process/thread initialization, and syscall/memory-notification callbacks. The branch has a dedicated `build-proton-p9-arm64ec.yml` workflow and `build-step-arm64ec.sh` script; the workflow describes an installable Proton 9 ARM64EC package. This demonstrates that Proton 9 can be patched/built with the required symbol family and that the earlier stock Wine 9.0 symbol check does not rule out all Proton 9 ARM64EC builds.
+
+Important provenance distinction: this is evidence for a compatible *candidate source tree*, not proof that WinNative's bundled LFS object or the separately published Xnick417x `.wcp` was built from this exact branch/commit. The build script itself notes that its Android patch paths are fail-soft and that key ARM64EC changes are baked into the source tree, so the exact source revision matters. The bundled archive remains ABI-unknown until its own ntdll binary is inspected or its build provenance is tied to a verified source revision.
+
+Candidate source files for the next comparison are:
+
+- `dlls/ntdll/ntdll.spec`
+- `dlls/ntdll/signal_arm64ec.c`
+- `build-scripts/build-step-arm64ec.sh`
+- `.github/workflows/build-proton-p9-arm64ec.yml`
+
+This narrows the path forward: compare the cross86 pinned frontend's expected Wine callbacks and TEB layout against this Proton 9 ARM64EC source tree, then determine whether the bundled package can be reproduced from the verified tree. Do not infer package compatibility from the shared `9.0-arm64ec` label.
