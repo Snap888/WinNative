@@ -324,6 +324,7 @@ private fun graphicsCardExpandExit() =
 private val SettingSliderThumbSize = 18.dp
 private const val SettingSliderTrackScaleY = 0.5f
 private val SettingLabelSize = 11.sp
+private val SettingHintSize = 11.sp
 private val SettingLabelRowHeight = 22.dp
 private val SettingValueSize = 12.sp
 private val SettingSectionLabelSize = 12.sp
