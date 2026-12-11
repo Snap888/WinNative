@@ -422,11 +422,19 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       } else {
         finalCommand = command;
       }
+    } else if (isCross86LinuxSelected()) {
+      File cross86Loader = ensureCross86LinuxLoader(context, rootDir);
+      if (cross86Loader != null) {
+        finalCommand = cross86Loader.getAbsolutePath() + " " + command;
+      } else {
+        Log.e(TAG, "Cross86 Linux was selected but its loader is unavailable; falling back to Box64");
+        String box64Path = rootDir.getPath() + "/usr/bin/box64";
+        if (!new File(box64Path).exists()) box64Path = rootDir.getPath() + "/usr/local/bin/box64";
+        finalCommand = box64Path + " " + command;
+      }
     } else {
       String box64Path = rootDir.getPath() + "/usr/bin/box64";
-      if (!new File(box64Path).exists()) {
-        box64Path = rootDir.getPath() + "/usr/local/bin/box64";
-      }
+      if (!new File(box64Path).exists()) box64Path = rootDir.getPath() + "/usr/local/bin/box64";
       finalCommand = box64Path + " " + command;
     }
     try {
@@ -802,6 +810,62 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     StringBuilder result = new StringBuilder(64);
     for (byte value : digest.digest()) result.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
     return result.toString();
+  }
+
+  private static File ensureCross86LinuxLoader(Context context, File rootDir) {
+    File binDir = new File(rootDir, "usr/bin");
+    File loader = new File(binDir, "cross86-loader-linux");
+    try {
+      String expectedHash;
+      try (java.io.BufferedReader reader = new java.io.BufferedReader(
+          new java.io.InputStreamReader(
+              context.getAssets().open("cross86/linux/loader-linux.sha256"),
+              java.nio.charset.StandardCharsets.US_ASCII))) {
+        expectedHash = reader.readLine();
+      }
+      if (expectedHash == null || !expectedHash.trim().matches("(?i)[0-9a-f]{64}")) {
+        throw new IOException("Invalid Cross86 Linux loader SHA-256 manifest");
+      }
+      expectedHash = expectedHash.trim().toLowerCase(java.util.Locale.ROOT);
+      if (!loader.isFile() || !expectedHash.equals(sha256(loader))) {
+        if (!binDir.isDirectory() && !binDir.mkdirs()) {
+          throw new IOException("Unable to create imagefs usr/bin for Cross86");
+        }
+        File staged = new File(binDir, "cross86-loader-linux.part");
+        staged.delete();
+        try (InputStream input = context.getAssets().open("cross86/linux/loader-linux");
+             java.io.FileOutputStream output = new java.io.FileOutputStream(staged)) {
+          byte[] buffer = new byte[64 * 1024];
+          int read;
+          while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+          output.getFD().sync();
+        }
+        if (staged.length() < 1024 || !expectedHash.equals(sha256(staged))) {
+          staged.delete();
+          throw new IOException("Cross86 Linux loader failed size/SHA-256 validation");
+        }
+        if (loader.exists() && !loader.delete()) {
+          staged.delete();
+          throw new IOException("Unable to replace stale Cross86 Linux loader");
+        }
+        if (!staged.renameTo(loader)) {
+          staged.delete();
+          throw new IOException("Unable to atomically install Cross86 Linux loader");
+        }
+      }
+      FileUtils.chmod(loader, 0755);
+      Log.i(TAG, "Cross86 Linux loader ready: " + loader + " sha256=" + expectedHash);
+      return loader;
+    } catch (Throwable error) {
+      Log.e(TAG, "Cross86 Linux loader preparation failed", error);
+      return null;
+    }
+  }
+
+  private boolean isCross86LinuxSelected() {
+    String selected = container == null ? "" : container.getEmulator64();
+    if (shortcut != null) selected = shortcut.getSettingExtra("emulator64", selected);
+    return "cross86".equalsIgnoreCase(selected == null ? "" : selected.trim());
   }
 
   public GuestProgramLauncherComponent(
@@ -1460,6 +1524,15 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
           }
           envVars.put("HODLL", "libwow64fex.dll");
         }
+      } else if ("cross86".equalsIgnoreCase(emulator64 == null ? "" : emulator64.trim())) {
+        File cross86Loader = ensureCross86LinuxLoader(context, rootDir);
+        if (cross86Loader != null) {
+          command = cross86Loader.getAbsolutePath() + " " + guestExecutable;
+          Log.i(TAG, "Selected Cross86 Linux backend for x86_64 Wine: " + cross86Loader);
+        } else {
+          command = imageFs.getBinDir() + "/box64 " + guestExecutable;
+          Log.e(TAG, "Cross86 Linux unavailable; falling back to Box64 for this launch");
+        }
       } else {
         command = imageFs.getBinDir() + "/box64 " + guestExecutable;
       }
@@ -1497,9 +1570,17 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             + "MESA_VK_WSI_DEBUG="
             + envVars.get("MESA_VK_WSI_DEBUG"));
 
-    String wineLauncher = wineInfo != null && wineInfo.isArm64EC()
-        ? imageFs.getWinePath() + "/bin/wine"
-        : imageFs.getBinDir() + "/box64 wine";
+    String wineLauncher;
+    if (wineInfo != null && wineInfo.isArm64EC()) {
+      wineLauncher = imageFs.getWinePath() + "/bin/wine";
+    } else if ("cross86".equalsIgnoreCase(emulator64 == null ? "" : emulator64.trim())) {
+      File cross86Loader = ensureCross86LinuxLoader(context, rootDir);
+      wineLauncher = cross86Loader != null
+          ? cross86Loader.getAbsolutePath() + " wine"
+          : imageFs.getBinDir() + "/box64 wine";
+    } else {
+      wineLauncher = imageFs.getBinDir() + "/box64 wine";
+    }
     updatePrefixBeforeSession(envVars, wineLauncher, rootDir, imageFs);
 
     return ProcessHelper.exec(
