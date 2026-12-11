@@ -335,7 +335,19 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   }
 
   public String execShellCommand(String command, boolean includeStderr) {
-    if (environment == null) return "";
+    if (environment == null || command == null) return "";
+
+    // Several installer flows use shell-style "&&". Runtime.exec does not invoke a
+    // shell, so execute each command explicitly and in order instead of passing
+    // the operator as a literal Wine argument.
+    if (command.contains(" && ")) {
+      StringBuilder sequenceOutput = new StringBuilder();
+      for (String part : command.split("\\s+&&\\s+")) {
+        String result = execShellCommand(part.trim(), includeStderr);
+        if (result != null && !result.isEmpty()) sequenceOutput.append(result);
+      }
+      return sequenceOutput.toString();
+    }
 
     Context context = environment.getContext();
     ImageFs imageFs = ImageFs.find(context);
@@ -441,7 +453,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       final java.lang.Process process =
           Runtime.getRuntime()
               .exec(
-                  finalCommand,
+                  ProcessHelper.splitCommand(finalCommand),
                   envVars.toStringArray(),
                   workingDir != null ? workingDir : imageFs.getRootDir());
 
