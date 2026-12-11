@@ -221,3 +221,10 @@ For an experimental cross86 prefix, the intended selection is therefore:
 The cross86 DLL exports the callback family that this Wine source resolves dynamically: `BTCpu64FlushInstructionCache`, `BTCpu64IsProcessorFeaturePresent`, `BTCpu64NotifyMemoryDirty`, `BTCpu64NotifyReadFile`, `BeginSimulation`, memory notification callbacks, process/thread lifecycle callbacks and `UpdateProcessorInformation`. The candidate Wine source looks up the same callback names in `arm64ec_process_init()`.
 
 This establishes a source-level module selection seam and matching callback names. It still does **not** establish that WinNative's bundled Proton archive contains this exact loader/ntdll implementation, nor that the cross86 module's import/export behavior has been validated in a running prefix. Before adding a user-facing backend selector, the next runtime gate is to build/reproduce a Proton package from the pinned candidate source, install the cross86 DLL, write the registry override, and boot a minimal ARM64EC/x64 PE test while capturing Wine logs. The registry change must be transactional and rolled back if preflight fails.
+
+
+## Proton 11.0-2 ARM64EC target (current branch)
+
+The current Cross86 implementation is no longer limited to the older Proton 9 investigation above. The source ABI gate now checks The412Banner's Proton 11.0-2 ARM64EC v19 release commit `15543bb7c465081cd2e537a91bfe020f86f57400` and the current branch head `75b6aedf61358a6009c1c603e85c0069ab6bc563`. Both source snapshots expose `ProcessPendingCrossProcessEmulatorWork`, `KiUserEmulationDispatcher` and `__wine_unix_call_dispatcher_arm64ec`; the loader selects its ARM64EC module through `HKLM\\Software\\Microsoft\\Wow64\\amd64` and resolves the module from prefix `C:\\windows\\system32`.
+
+The app's runtime preflight independently inspects the actual installed prefix `system32/ntdll.dll` export table before writing the registry override. A source gate passing does not prove that a user's installed WCP binary contains those exports. The runtime gate must pass too.
