@@ -362,8 +362,16 @@ public abstract class ProcessHelper {
         Log.i("ProcessHelper",
                 "exec wine-debug branch: WINEDEBUG='" + wineDebug + "' active=" + wineDebugActive
                         + " cmd=" + command.substring(0, Math.min(80, command.length())));
+        File cross86Log = resolveCross86LoaderLog();
         File wineDebugLog = wineDebugActive ? resolveWineStderrLog() : null;
-        if (wineDebugLog != null) {
+        if (cross86Log != null) {
+          try {
+            if (cross86Log.exists() && cross86Log.length() > 16 * 1024 * 1024) cross86Log.delete();
+          } catch (Exception ignored) {}
+          pb.redirectErrorStream(true);
+          pb.redirectOutput(ProcessBuilder.Redirect.appendTo(cross86Log));
+          Log.i(TAG, "Cross86 stdout/stderr capture enabled: " + cross86Log.getAbsolutePath());
+        } else if (wineDebugLog != null) {
           try {
             if (wineDebugLog.exists() && wineDebugLog.length() > 16 * 1024 * 1024)
               wineDebugLog.delete();
@@ -416,6 +424,19 @@ public abstract class ProcessHelper {
   }
 
   /** Wine debug log target in the app's own files dir so it works on every (rebranded) flavor; null if no app context. */
+  private static File resolveCross86LoaderLog() {
+    try {
+      String rootfs = EnvironmentManager.getEnvVars().get("CROSS86_ROOTFS");
+      if (rootfs == null || rootfs.isEmpty()) return null;
+      File tmp = new File(rootfs, "tmp");
+      if (!tmp.isDirectory() && !tmp.mkdirs()) return null;
+      return new File(tmp, "cross86-loader.log");
+    } catch (Throwable error) {
+      Log.w(TAG, "Unable to resolve Cross86 loader log path", error);
+      return null;
+    }
+  }
+
   private static File resolveWineStderrLog() {
     try {
       File filesDir = com.winlator.cmod.app.PluviaApp.Companion.getInstance().getFilesDir();
