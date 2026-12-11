@@ -424,7 +424,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.get("FAKE_EVDEV_MEMFD_PATHS"),
         envVars.get("FAKE_UDEV_DATA_DIR"));
     FEXCorePresetManager.normalizeSmcChecksEnvVars(envVars, this.envVars);
-    if (isCross86LinuxSelected()) prepareCross86LinuxEnvironment(envVars, rootDir, new File(winePath).getParentFile());
+    if (isCross86LinuxSelected()) prepareCross86LinuxEnvironment(envVars, rootDir, new File(winePath).getParentFile(), new File(winePath));
 
     // ARM64EC Wine is native ARM64 and is called directly. For x86-64 Proton,
     // the selected backend (Cross86 or Box64) wraps the guest command below.
@@ -1079,7 +1079,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   }
 
   /** Prepare x86-64 guest environment without leaking Android/AArch64 library paths. */
-  private static void prepareCross86LinuxEnvironment(EnvVars envVars, File rootDir, File protonRoot) {
+  private static void prepareCross86LinuxEnvironment(EnvVars envVars, File rootDir, File protonRoot, File wineBinDir) {
     envVars.put("CROSS86_ROOTFS", rootDir.getAbsolutePath());
     java.util.ArrayList<String> paths = new java.util.ArrayList<>();
     addExistingGuestLibraryPath(paths, new File(rootDir, "usr/lib/x86_64-linux-gnu"));
@@ -1091,6 +1091,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     }
     envVars.put("LD_LIBRARY_PATH", String.join(":", paths));
     envVars.remove("BOX64_LD_LIBRARY_PATH");
+    envVars.remove("WINELOADER");
+    envVars.remove("WINESERVER");
+    File wineBinary = resolveCross86WineBinary(wineBinDir);
+    if (wineBinary != null) envVars.put("WINELOADER", toCross86GuestPath(rootDir, wineBinary));
+    File wineServer = resolveCross86WineServer(wineBinDir);
+    if (wineServer != null) envVars.put("WINESERVER", toCross86GuestPath(rootDir, wineServer));
     String preload = envVars.get("LD_PRELOAD");
     String filtered = filterCross86Preload(preload);
     if (filtered.isEmpty()) envVars.remove("LD_PRELOAD");
@@ -1098,6 +1104,15 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     Log.i(TAG, "Cross86 guest env rootfs=" + rootDir.getAbsolutePath()
         + " LD_LIBRARY_PATH=" + envVars.get("LD_LIBRARY_PATH")
         + " nativePreloadsFiltered=" + (preload != null && !preload.equals(filtered)));
+  }
+
+  private static String toCross86GuestPath(File rootDir, File file) {
+    String root = rootDir.getAbsolutePath();
+    String path = file.getAbsolutePath();
+    if (path.startsWith(root + File.separator)) {
+      return path.substring(root.length()).replace(File.separatorChar, '/');
+    }
+    return path;
   }
 
   private static void addExistingGuestLibraryPath(java.util.List<String> paths, File dir) {
