@@ -699,7 +699,7 @@ public class Container {
                 : sanitizeX86Emulator(emulator);
         emulator64 = arm64ec
                 ? "fexcore"
-                : sanitizeX86Emulator(emulator64);
+                : sanitizeX86Emulator64(emulator64);
     }
 
     static String sanitizeArm64ecEmulator32(String value) {
@@ -709,9 +709,14 @@ public class Container {
     }
 
     static String sanitizeX86Emulator(String value) {
-        // x86_64 containers always run via the box64 binary regardless of this
-        // field, so the only sane saved value is "box64" — coerce everything else.
+        // The 32-bit WoW64 translator remains Box64; Cross86 Linux is x86-64 only.
         return "box64";
+    }
+
+    static String sanitizeX86Emulator64(String value) {
+        if (value == null) return "box64";
+        String low = value.trim().toLowerCase(Locale.ROOT);
+        return low.equals("cross86") ? "cross86" : "box64";
     }
 
     public static void checkObsoleteOrMissingProperties(JSONObject data) {
