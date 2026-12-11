@@ -26,7 +26,7 @@ Accordingly, this spike does **not**:
 - replace Box64 or FEXCore;
 - claim direct Windows EXE support from the Linux loader;
 - copy Windows DLLs into an Android `jniLibs` directory;
-- expose a non-functional cross86 selector in container settings.
+- expose a selector that silently falls back to Box64 when Cross86 is selected.
 
 ## WinNative integration points
 
@@ -87,3 +87,10 @@ Known limitation: the current fake-input, netshim, sysvshm, OEM Vulkan and Direc
 ### Validation boundary
 
 CI builds the Android APK and the upstream frontend artifacts. It does not execute Proton on an Android device. Still required on-device: x86-64 wine64 startup, wineboot/prefix update, wineserver lifecycle, guest thread/signal/JIT tests, then the ARM64EC builtin initialization and exception/context tests. Do not interpret LOADER READY or BACKEND SELECTED as proof that the guest process reached main().
+
+
+### Proton 11.0-2 ARM64EC source target
+
+The compatibility gate now checks The412Banner's actual Proton 11.0-2 ARM64EC source, rather than relying only on the earlier Proton 9 candidate tree. It checks both the v19 release commit `15543bb7c465081cd2e537a91bfe020f86f57400` and the current `proton_11.0-2` branch head `75b6aedf61358a6009c1c603e85c0069ab6bc563`. The inspected source contains the three required ntdll symbols and the `load_arm64ec_module()` registry lookup at `HKLM\\Software\\Microsoft\\Wow64\\amd64`, which resolves the selected DLL from prefix `C:\\windows\\system32`.
+
+This is a source-level compatibility check only. The app additionally checks the actual installed prefix `system32/ntdll.dll` exports at launch before applying the registry override. That binary preflight is the deciding gate for a user's installed Proton layer.
