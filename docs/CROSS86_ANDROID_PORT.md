@@ -132,3 +132,30 @@ The current launcher has two separate phases: `execShellCommand()` starts native
 4. optional cache-service deployment and startup, disabled for the first smoke test.
 
 No source change to `Container.normalizeEmulatorFieldsForArch()` or the settings UI is justified until item 1 is resolved. Otherwise a saved `cross86` selection could be normalized away or leave a prefix with no functioning ARM64EC CPU backend.
+
+
+## Wine ntdll minimum-version gate
+
+A direct tag-to-tag check of `dlls/ntdll/ntdll.spec` in `wine-mirror/wine` found:
+
+| Wine tag | `ProcessPendingCrossProcessEmulatorWork` export |
+|---|---|
+| `wine-9.0` | absent |
+| `wine-9.12` | absent |
+| `wine-9.13` | present |
+| `wine-9.15` | present |
+| `wine-9.22` | present |
+| `wine-10.0` | present |
+
+The export was implemented upstream by commit [81e680e87dd9](https://github.com/wine-mirror/wine/commit/81e680e87dd9e4d53728b4693ba56ed909fcd5bd) on 2024-07-10. It belongs to a wider ARM64EC ntdll integration series, including creation of the cross-process work list, emulator processor-feature and memory/file/section callbacks, and later the ARM64EC exception dispatcher. This is not a cosmetic export: cross86's ARM64EC frontend imports the function and invokes it to drain pending cross-process emulator work.
+
+**Compatibility consequence:** the WinNative asset is named `proton-9.0-arm64ec`, and public package notes identify it as a Proton 9 ARM64EC package compiled by Xnick417x. That version label alone does not prove its exact Wine source base or exclude backports. However, stock Wine 9.0–9.12 does not satisfy cross86's import contract. The package's actual `ntdll.dll` must therefore be inspected (PE export table and file/build metadata) before it can be accepted. If the export is missing, that runtime is incompatible without a Wine-side backport; simply installing the cross86 DLL cannot fix it.
+
+For a candidate Wine runtime, the first static gate is now explicit:
+
+1. Confirm `ntdll.dll` exports `ProcessPendingCrossProcessEmulatorWork` for ARM64EC.
+2. Confirm the ARM64EC ntdll callback/dispatcher series is present, not just the single export name.
+3. Compare the TEB CPU-area layout and exception/context bridge against the cross86 pinned frontend.
+4. Run the guest-thread, cross-process work-list, memory-notification and exception smoke tests before enabling the backend.
+
+The presence of the export in Wine 9.13+ is a **minimum symbol gate only**, not a declaration that every Wine 9.13+ build is compatible. The custom Proton 9 package remains unverified until its binary is inspected.
