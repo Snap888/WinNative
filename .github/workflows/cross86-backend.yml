@@ -84,6 +84,9 @@ jobs:
   android-core:
     name: Android ARM64 portability probe (translator core)
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout WinNative
         uses: actions/checkout@v4
@@ -103,11 +106,16 @@ jobs:
         with:
           targets: aarch64-linux-android
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      # GitHub's current Ubuntu image already provides command-line tools. Avoid
+      # setup-android@v3 here: it still requests the retired SDK package "tools".
       - name: Install Android NDK
-        run: sdkmanager "ndk;27.3.13750724"
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager_bin="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -perm -u+x | sort -V | tail -n 1)"
+          test -n "$sdkmanager_bin"
+          yes | "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --install "ndk;27.3.13750724"
 
       - name: Check reusable translator crates for Android
         working-directory: third_party/cross86
