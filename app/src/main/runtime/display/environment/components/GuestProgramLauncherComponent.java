@@ -90,7 +90,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
    * exist yet, so win32u spawns its own explorer for it. Doing the update here keeps it off the
    * session's critical path. Wine Mono's download prompt is switched off for this step only.
    */
-  private void updatePrefixBeforeSession(EnvVars guestEnv, String wineLauncher, File rootDir, ImageFs imageFs) {
+  private void updatePrefixBeforeSession(EnvVars guestEnv, String wineLauncher, String explicitUpdateCommand, File rootDir, ImageFs imageFs) {
     try {
       File wineInf = new File(imageFs.getWinePath(), "share/wine/wine.inf");
       File stamp = new File(rootDir, ImageFs.WINEPREFIX + "/.update-timestamp");
@@ -120,7 +120,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       Log.i(TAG, "prefix update: .update-timestamp \"" + current + "\" != wine.inf mtime " + infMtime
               + "; updating the prefix before the " + (waylandMode ? "Wayland" : "X11") + " session");
       long started = System.currentTimeMillis();
-      ProcessHelper.exec(wineLauncher + " wineboot -h", env.toStringArray(), rootDir);
+      if (explicitUpdateCommand != null && explicitUpdateCommand.isEmpty()) {
+        Log.w(TAG, "Cross86: wineboot.exe not found; skipping eager prefix update and leaving first-boot update to Wine");
+        return;
+      }
+      String updateCommand = explicitUpdateCommand != null ? explicitUpdateCommand : wineLauncher + " wineboot -h";
+      ProcessHelper.exec(updateCommand, env.toStringArray(), rootDir);
       long deadline = started + 180_000;
       while (System.currentTimeMillis() < deadline) {
         String stamped = stamp.isFile() ? FileUtils.readString(stamp) : "";
@@ -424,7 +429,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     } else if (isCross86LinuxSelected()) {
       File cross86Loader = ensureCross86LinuxLoader(context, rootDir);
       if (cross86Loader == null) return "Cross86 Linux selected but loader is unavailable; Box64 fallback is disabled.";
-      finalCommand = cross86Loader.getAbsolutePath() + " " + command;
+      finalCommand = buildCross86WineCommand(cross86Loader, new File(winePath), command);
+      if (finalCommand == null) return "Cross86 could not resolve a native x86-64 Wine executable for command: " + command;
     } else {
       String box64Path = rootDir.getPath() + "/usr/bin/box64";
       if (!new File(box64Path).exists()) box64Path = rootDir.getPath() + "/usr/local/bin/box64";
@@ -956,6 +962,102 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     return "cross86".equalsIgnoreCase(selected == null ? "" : selected.trim());
   }
 
+  private static File resolveCross86WineBinary(File wineBinDir) {
+    if (wineBinDir == null) return null;
+    File wineRoot = wineBinDir.getParentFile();
+    File[] candidates = new File[] {
+        new File(wineBinDir, "wine64"),
+        new File(wineBinDir, "wine"),
+        new File(wineBinDir, "wine64-preloader"),
+        new File(wineBinDir, "wine-preloader"),
+        wineRoot == null ? null : new File(wineRoot, "lib/wine/x86_64-unix/wine64"),
+        wineRoot == null ? null : new File(wineRoot, "lib64/wine/x86_64-unix/wine64"),
+        wineRoot == null ? null : new File(wineRoot, "lib/wine/x86_64-unix/wine64-preloader"),
+        wineRoot == null ? null : new File(wineRoot, "lib64/wine/x86_64-unix/wine64-preloader")
+    };
+    for (File candidate : candidates) {
+      if (isX86_64Elf(candidate)) {
+        FileUtils.chmod(candidate, 0755);
+        Log.i(TAG, "Cross86 resolved native x86-64 Wine ELF: " + candidate.getAbsolutePath());
+        return candidate;
+      }
+    }
+    Log.e(TAG, "Cross86 could not find an x86-64 ELF Wine loader under " + wineBinDir.getAbsolutePath());
+    return null;
+  }
+
+  private static File resolveCross86WineServer(File wineBinDir) {
+    if (wineBinDir == null) return null;
+    File wineRoot = wineBinDir.getParentFile();
+    File[] candidates = new File[] {
+        new File(wineBinDir, "wineserver"),
+        wineRoot == null ? null : new File(wineRoot, "lib/wine/x86_64-unix/wineserver"),
+        wineRoot == null ? null : new File(wineRoot, "lib64/wine/x86_64-unix/wineserver")
+    };
+    for (File candidate : candidates) {
+      if (isX86_64Elf(candidate)) {
+        FileUtils.chmod(candidate, 0755);
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  private static File resolveCross86WinebootExe(File wineBinDir) {
+    if (wineBinDir == null) return null;
+    File wineRoot = wineBinDir.getParentFile();
+    File[] candidates = new File[] {
+        wineRoot == null ? null : new File(wineRoot, "share/wine/wineboot.exe"),
+        wineRoot == null ? null : new File(wineRoot, "share/wine/wineboot/wineboot.exe"),
+        new File(wineBinDir, "wineboot.exe"),
+        wineRoot == null ? null : new File(wineRoot, "lib/wine/wineboot.exe")
+    };
+    for (File candidate : candidates) {
+      if (isPeImage(candidate)) return candidate;
+    }
+    return null;
+  }
+
+  private static boolean isPeImage(File file) {
+    if (file == null || !file.isFile()) return false;
+    try (java.io.RandomAccessFile input = new java.io.RandomAccessFile(file, "r")) {
+      if (input.readUnsignedShort() != 0x5a4d) return false;
+      input.seek(0x3c);
+      long peOffset = Integer.toUnsignedLong(input.readInt());
+      if (peOffset + 4 > input.length()) return false;
+      input.seek(peOffset);
+      return input.readInt() == 0x00004550;
+    } catch (IOException ignored) {
+      return false;
+    }
+  }
+
+  /** Convert Wine wrapper commands to the actual x86-64 ELF/PE payload before entering Cross86. */
+  private static String buildCross86WineCommand(File loader, File wineBinDir, String command) {
+    if (loader == null || command == null || command.trim().isEmpty()) return null;
+    String trimmed = command.trim();
+    int separator = trimmed.indexOf(' ');
+    String first = separator < 0 ? trimmed : trimmed.substring(0, separator);
+    String args = separator < 0 ? "" : trimmed.substring(separator);
+    String basename = new File(first).getName().toLowerCase(java.util.Locale.ROOT);
+    File wineBinary = null;
+    if (basename.equals("wine") || basename.equals("wine64")) {
+      wineBinary = resolveCross86WineBinary(wineBinDir);
+      return wineBinary == null ? null : loader.getAbsolutePath() + " " + wineBinary.getAbsolutePath() + args;
+    }
+    if (basename.equals("wineboot")) {
+      wineBinary = resolveCross86WineBinary(wineBinDir);
+      File winebootExe = resolveCross86WinebootExe(wineBinDir);
+      return wineBinary == null || winebootExe == null ? null
+          : loader.getAbsolutePath() + " " + wineBinary.getAbsolutePath() + " " + winebootExe.getAbsolutePath() + args;
+    }
+    if (basename.equals("wineserver")) {
+      File server = resolveCross86WineServer(wineBinDir);
+      return server == null ? null : loader.getAbsolutePath() + " " + server.getAbsolutePath() + args;
+    }
+    return loader.getAbsolutePath() + " " + trimmed;
+  }
+
   /** Prepare x86-64 guest environment without leaking Android/AArch64 library paths. */
   private static void prepareCross86LinuxEnvironment(EnvVars envVars, File rootDir, File protonRoot) {
     envVars.put("CROSS86_ROOTFS", rootDir.getAbsolutePath());
@@ -1430,6 +1532,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     envVars.put("PROTON_DEMUX", "0");
 
     String winePath = imageFs.getWinePath() + "/bin";
+    boolean cross86LinuxRequested = isCross86LinuxSelected();
+    File cross86LinuxLoader = cross86LinuxRequested ? ensureCross86LinuxLoader(context, rootDir) : null;
+    File cross86WineBinary = cross86LinuxRequested ? resolveCross86WineBinary(new File(winePath)) : null;
+    if (cross86LinuxRequested && (cross86LinuxLoader == null || cross86WineBinary == null)) {
+      MangoHudView.setCross86LinuxDiagnostics(true, cross86LinuxLoader != null, false);
+      Log.e(TAG, "Cross86 x86-64 launch preflight failed: loader or native Wine ELF unavailable; refusing Box64 fallback");
+      return -1;
+    }
 
     Log.d(TAG, "WinePath is " + winePath);
 
@@ -1634,13 +1744,6 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.get("FAKE_EVDEV_MEMFD_PATHS"),
         envVars.get("FAKE_UDEV_DATA_DIR"));
     FEXCorePresetManager.normalizeSmcChecksEnvVars(envVars, this.envVars);
-    boolean cross86LinuxRequested = isCross86LinuxSelected();
-    File cross86LinuxLoader = cross86LinuxRequested ? ensureCross86LinuxLoader(context, rootDir) : null;
-    if (cross86LinuxRequested && cross86LinuxLoader == null) {
-      MangoHudView.setCross86LinuxDiagnostics(true, false, false);
-      Log.e(TAG, "Cross86 Linux selected but loader preparation failed; refusing Box64 fallback");
-      return -1;
-    }
     if (cross86LinuxRequested) prepareCross86LinuxEnvironment(envVars, rootDir, new File(winePath).getParentFile());
 
     String emulator = container.getEmulator();
@@ -1681,10 +1784,13 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
           envVars.put("HODLL", "libwow64fex.dll");
         }
       } else if (cross86LinuxRequested) {
-        command = cross86LinuxLoader.getAbsolutePath() + " " + guestExecutable;
+        command = buildCross86WineCommand(cross86LinuxLoader, new File(winePath), guestExecutable);
+        if (command == null) {
+          Log.e(TAG, "Cross86 could not resolve Wine wrapper to an x86-64 ELF/PE payload: " + guestExecutable);
+          return -1;
+        }
         cross86LinuxActive = true;
-        Log.i(TAG, "Cross86 Linux launch selected: loader=" + cross86LinuxLoader
-            + " guest=" + guestExecutable + " rootfs=" + rootDir.getAbsolutePath());
+        Log.i(TAG, "Cross86 Linux launch selected: command=" + command + " rootfs=" + rootDir.getAbsolutePath());
       } else {
         command = imageFs.getBinDir() + "/box64 " + guestExecutable;
       }
@@ -1695,7 +1801,11 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       }
       command = command.trim();
       if (cross86LinuxRequested) {
-        command = cross86LinuxLoader.getAbsolutePath() + " " + command;
+        command = buildCross86WineCommand(cross86LinuxLoader, new File(winePath), command);
+        if (command == null) {
+          Log.e(TAG, "Cross86 could not resolve custom Wine launch command to an x86-64 ELF: " + overriddenCommand);
+          return -1;
+        }
         cross86LinuxActive = true;
         Log.i(TAG, "Cross86 Linux wrapped custom launch command: " + command);
       }
@@ -1730,14 +1840,19 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     MangoHudView.setCross86LinuxDiagnostics(cross86LinuxRequested, cross86LinuxLoader != null, cross86LinuxActive);
 
     String wineLauncher;
+    String explicitPrefixUpdateCommand = null;
     if (wineInfo != null && wineInfo.isArm64EC()) {
       wineLauncher = imageFs.getWinePath() + "/bin/wine";
     } else if (cross86LinuxRequested) {
-      wineLauncher = cross86LinuxLoader.getAbsolutePath() + " wine";
+      wineLauncher = cross86LinuxLoader.getAbsolutePath() + " " + cross86WineBinary.getAbsolutePath();
+      File winebootExe = resolveCross86WinebootExe(new File(winePath));
+      explicitPrefixUpdateCommand = winebootExe == null ? ""
+          : cross86LinuxLoader.getAbsolutePath() + " " + cross86WineBinary.getAbsolutePath()
+              + " " + winebootExe.getAbsolutePath() + " -h";
     } else {
       wineLauncher = imageFs.getBinDir() + "/box64 wine";
     }
-    updatePrefixBeforeSession(envVars, wineLauncher, rootDir, imageFs);
+    updatePrefixBeforeSession(envVars, wineLauncher, explicitPrefixUpdateCommand, rootDir, imageFs);
 
     return ProcessHelper.exec(
         command,
