@@ -1268,8 +1268,8 @@ public class MangoHudView extends View {
     if (elements[EL_CLOCK]) smallRows++;
     if (elements[EL_THROTTLE] && throttleStatus > 0) smallRows++;
     if (cross86Requested) {
-      smallRows++;
-      w = Math.max(w, smallCharW * 58f);
+      smallRows += 2;
+      w = Math.max(w, smallCharW * 46f);
     }
     w = Math.max(w, charW * 13f);
     float h = rows * rowH + smallRows * smallRowH;
@@ -1400,11 +1400,16 @@ public class MangoHudView extends View {
         y += smallRowH;
       }
       if (cross86Requested) {
-        String diagnostic = cross86Prepared
-            ? "Cross86: PREPARED | DLL+SHA256: OK | REGISTRY: OK | LOADER: UNKNOWN | ACTIVE: UNKNOWN"
-            : "Cross86: PREFLIGHT FAILED | LOADER: UNKNOWN | ACTIVE: UNKNOWN";
-        drawOutlinedSmall(canvas, diagnostic, 0, diagnostic.length(), pad,
-            y + smallBaseline, cross86Prepared ? C_GPU : C_THROTTLE_HOT);
+        String preparation = cross86Prepared
+            ? "Cross86: PREPARED | DLL+SHA256: OK | REGISTRY: OK"
+            : "Cross86: PREFLIGHT FAILED";
+        String runtime = "LOADER: UNKNOWN | ACTIVE: UNKNOWN";
+        int diagnosticColor = cross86Prepared ? C_GPU : C_THROTTLE_HOT;
+        drawOutlinedSmall(canvas, preparation, 0, preparation.length(), pad,
+            y + smallBaseline, diagnosticColor);
+        y += smallRowH;
+        drawOutlinedSmall(canvas, runtime, 0, runtime.length(), pad,
+            y + smallBaseline, C_TEXT);
         y += smallRowH;
       }
       if (elements[EL_GRAPH]) {
