@@ -2966,4 +2966,7 @@ Yüklü konum:
     <string name="settings_drivers_routed">Sürücü tanımlandı ve %1$s için kuruldu.</string>
     <string name="linux_child_processes_message">Android bir uygulamanın arka plan işlem sayısını sınırlar, Linux oturumu ise çok daha fazlasını çalıştırır: Steam veya bir oyun sen oynarken kapatılabilir. Geliştirici seçeneklerinde “Alt işlem kısıtlamalarını devre dışı bırak”ı aç. Şimdi açılsın mı?</string>
     <string name="linux_child_processes_adb">Android bir uygulamanın arka plan işlem sayısını sınırlar, Linux oturumu ise çok daha fazlasını çalıştırır: Steam veya bir oyun sen oynarken kapatılabilir. Bu Android sürümünde bu seçenek yok. Bir bilgisayardan şunu çalıştır:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">ARM64EC için Cross86 arka ucu</string>
+    <string name="container_cross86_enable">64 bit çeviri için Cross86 kullan</string>
+    <string name="container_cross86_unavailable">Bu derleme Cross86 içermiyor. Etkinleştirmek için Cross86 test derlemesini yükleyin.</string>
 </resources>
