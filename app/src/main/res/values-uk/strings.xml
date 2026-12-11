@@ -2973,5 +2973,8 @@
     <string name="settings_drivers_routed">Драйвер розпізнано й установлено для %1$s.</string>
     <string name="linux_child_processes_message">Android обмежує кількість фонових процесів додатка, а сеанс Linux запускає їх значно більше: Steam або гру може бути закрито під час гри. Увімкніть «Вимкнути обмеження дочірніх процесів» у параметрах розробника. Відкрити?</string>
     <string name="linux_child_processes_adb">Android обмежує кількість фонових процесів додатка, а сеанс Linux запускає їх значно більше: Steam або гру може бути закрито під час гри. У цій версії Android такого перемикача немає. На комп’ютері виконайте:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">Модуль Cross86 для ARM64EC</string>
+    <string name="container_cross86_enable">Використовувати Cross86 для трансляції 64-бітного коду</string>
+    <string name="container_cross86_unavailable">У цій збірці Cross86 відсутній. Установіть тестову збірку Cross86, щоб увімкнути його.</string>
 </resources>
 
