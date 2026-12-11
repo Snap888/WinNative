@@ -444,6 +444,8 @@ class GameSettingsStateHolder {
     val graphicsDriverEntries = mutableStateOf<List<String>>(emptyList())
     val selectedGraphicsDriver = mutableIntStateOf(0)
     val isArm64EC = mutableStateOf(false)
+    val cross86Enabled = mutableStateOf(false)
+    val cross86Available = mutableStateOf(false)
     val zinkModeEntries = mutableStateOf<List<String>>(emptyList())
     val selectedZinkMode = mutableIntStateOf(0)
     val graphicsDriverVersion = mutableStateOf("")
@@ -5505,6 +5507,30 @@ private fun AdvancedSection(
                 fontSize = SettingValueSize,
                 fontWeight = FontWeight.Medium
             )
+        }
+        Spacer(Modifier.height(SettingSectionGap))
+    }
+
+    // Experimental cross86 replaces only the ARM64EC 64-bit translator.
+    // FEXCore remains selected for the separate 32-bit WoW64 path.
+    if (state.isArm64EC.value) {
+        SubsectionLabel(stringResource(R.string.container_cross86_title))
+        Spacer(Modifier.height(8.dp))
+        SettingGroup {
+            SettingSwitch(
+                label = stringResource(R.string.container_cross86_enable),
+                checked = state.cross86Enabled.value,
+                onCheckedChange = { state.cross86Enabled.value = it },
+                enabled = state.cross86Available.value,
+            )
+            if (!state.cross86Available.value) {
+                Text(
+                    text = stringResource(R.string.container_cross86_unavailable),
+                    color = TextPrimary.copy(alpha = 0.7f),
+                    fontSize = SettingHintSize,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
         }
         Spacer(Modifier.height(SettingSectionGap))
     }
