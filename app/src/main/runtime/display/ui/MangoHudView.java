@@ -74,10 +74,17 @@ public class MangoHudView extends View {
   // App-side preflight only; native loader/translation state remains UNKNOWN.
   private static volatile boolean cross86Requested;
   private static volatile boolean cross86Prepared;
+  private static volatile boolean cross86LinuxRequested;
+  private static volatile boolean cross86LinuxPrepared;
 
   public static void setCross86Diagnostics(boolean requested, boolean prepared) {
     cross86Requested = requested;
     cross86Prepared = requested && prepared;
+  }
+
+  public static void setCross86LinuxDiagnostics(boolean requested, boolean prepared) {
+    cross86LinuxRequested = requested;
+    cross86LinuxPrepared = requested && prepared;
   }
 
   // Original ten elements plus both clock cells on; the rest opt-in.
@@ -1267,7 +1274,7 @@ public class MangoHudView extends View {
     }
     if (elements[EL_CLOCK]) smallRows++;
     if (elements[EL_THROTTLE] && throttleStatus > 0) smallRows++;
-    if (cross86Requested) {
+    if (cross86Requested || cross86LinuxRequested) {
       smallRows += 2;
       w = Math.max(w, smallCharW * 46f);
     }
@@ -1399,12 +1406,24 @@ public class MangoHudView extends View {
         drawOutlinedSmall(canvas, text, 0, text.length(), pad, y + smallBaseline, color);
         y += smallRowH;
       }
-      if (cross86Requested) {
-        String preparation = cross86Prepared
-            ? "Cross86: PREPARED | DLL+SHA256: OK | REGISTRY: OK"
-            : "Cross86: PREFLIGHT FAILED";
-        String runtime = "LOADER: UNKNOWN | ACTIVE: UNKNOWN";
-        int diagnosticColor = cross86Prepared ? C_GPU : C_THROTTLE_HOT;
+      if (cross86Requested || cross86LinuxRequested) {
+        String preparation;
+        String runtime;
+        boolean prepared;
+        if (cross86LinuxRequested) {
+          prepared = cross86LinuxPrepared;
+          preparation = prepared
+              ? "Cross86 Linux: LOADER READY | SHA256: OK"
+              : "Cross86 Linux: LOADER MISSING";
+          runtime = "ELF: UNKNOWN | TRANSLATION: UNKNOWN";
+        } else {
+          prepared = cross86Prepared;
+          preparation = prepared
+              ? "Cross86: PREPARED | DLL+SHA256: OK | REGISTRY: OK"
+              : "Cross86: PREFLIGHT FAILED";
+          runtime = "LOADER: UNKNOWN | ACTIVE: UNKNOWN";
+        }
+        int diagnosticColor = prepared ? C_GPU : C_THROTTLE_HOT;
         drawOutlinedSmall(canvas, preparation, 0, preparation.length(), pad,
             y + smallBaseline, diagnosticColor);
         y += smallRowH;
