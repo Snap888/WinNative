@@ -17,6 +17,7 @@ import com.winlator.cmod.runtime.container.Shortcut;
 import com.winlator.cmod.runtime.content.ContentProfile;
 import com.winlator.cmod.runtime.content.ContentsManager;
 import com.winlator.cmod.runtime.display.connector.UnixSocketConfig;
+import com.winlator.cmod.runtime.display.ui.MangoHudView;
 import com.winlator.cmod.runtime.display.environment.EnvironmentComponent;
 import com.winlator.cmod.runtime.display.environment.ImageFs;
 import com.winlator.cmod.runtime.display.wayland.WineWaylandSupport;
@@ -670,7 +671,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       cross86Requested = "1".equals(
           shortcut.getSettingExtra("cross86Enabled", cross86Requested ? "1" : "0"));
     }
-    if (configureCross86Backend(system32dir, cross86Requested)) containerDataChanged = true;
+    boolean cross86Prepared = configureCross86Backend(system32dir, cross86Requested);
+    MangoHudView.setCross86Diagnostics(cross86Requested, cross86Prepared);
+    Log.i(TAG, "Cross86 diagnostics: requested=" + cross86Requested
+        + " prepared=" + cross86Prepared
+        + " loader=UNKNOWN translation=UNKNOWN");
+    if (cross86Prepared) containerDataChanged = true;
     if (containerDataChanged) container.saveData();
   }
 
