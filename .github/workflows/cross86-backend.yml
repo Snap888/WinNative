@@ -1,0 +1,156 @@
+name: cross86 backend build probe
+
+on:
+  push:
+    branches: [feature/cross86-backend]
+  pull_request:
+    branches: [main, fg-fsr]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross86-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CROSS86_REF: 28bf326eadd09805d5e8c3311b0ea1bea2797208
+  CARGO_TERM_COLOR: always
+  LLVM_MINGW_TAG: "20261117"
+
+jobs:
+  linux-arm64:
+    name: Build Linux AArch64 frontend (baseline)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout WinNative
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout pinned cross86 source
+        uses: actions/checkout@v4
+        with:
+          repository: Snap888/cross86
+          ref: ${{ env.CROSS86_REF }}
+          path: third_party/cross86
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: third_party/cross86 -> third_party/cross86/target
+
+      - name: Install NASM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm
+
+      - name: Run cross86 runtime tests
+        working-directory: third_party/cross86
+        run: cargo test -p runtime --lib
+
+      - name: Check Linux frontend
+        working-directory: third_party/cross86
+        run: cargo check -p frontend-linux --lib --tests
+
+      - name: Build Linux frontend
+        working-directory: third_party/cross86
+        run: cargo build --release -p frontend-linux
+
+      - name: Verify Linux loader artifact
+        working-directory: third_party/cross86
+        run: |
+          set -euo pipefail
+          file target/release/loader-linux
+          readelf -h target/release/loader-linux | grep -E 'Class:.*ELF64|Machine:.*AArch64'
+          test -s target/release/loader-linux
+
+      - name: Upload Linux AArch64 loader
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross86-linux-aarch64-baseline
+          path: third_party/cross86/target/release/loader-linux
+          if-no-files-found: error
+          retention-days: 14
+
+  wine-frontends:
+    name: Build Windows/Wine ARM64EC and WoW64 package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout WinNative
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout pinned cross86 source
+        uses: actions/checkout@v4
+        with:
+          repository: Snap888/cross86
+          ref: ${{ env.CROSS86_REF }}
+          path: third_party/cross86
+          persist-credentials: false
+
+      - name: Set up Rust targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: arm64ec-pc-windows-msvc,aarch64-pc-windows-msvc
+
+      - name: Cache LLVM-MinGW
+        id: llvm-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/llvm-mingw
+          key: llvm-mingw-ubuntu-22.04-x86_64-${{ env.LLVM_MINGW_TAG }}
+
+      - name: Install LLVM-MinGW ARM64X
+        if: steps.llvm-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          dir="llvm-mingw-${LLVM_MINGW_TAG}-ucrt-ubuntu-22.04-x86_64"
+          url="https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW_TAG}/${dir}.tar.xz"
+          mkdir -p "${RUNNER_TEMP}/llvm-mingw"
+          curl -fsSL "$url" | tar -xJ --strip-components=1 -C "${RUNNER_TEMP}/llvm-mingw"
+
+      - name: Build and package cross86 Wine frontends
+        working-directory: third_party/cross86
+        env:
+          LLVM_MINGW_ROOT: ${{ runner.temp }}/llvm-mingw
+          PROFILE: release
+        run: |
+          set -euo pipefail
+          export PATH="$LLVM_MINGW_ROOT/bin:$PATH"
+          export CC_arm64ec_pc_windows_msvc="$LLVM_MINGW_ROOT/bin/arm64ec-w64-mingw32-clang"
+          export AR_arm64ec_pc_windows_msvc="$LLVM_MINGW_ROOT/bin/llvm-lib"
+          export ARFLAGS_arm64ec_pc_windows_msvc="/machine:arm64ec"
+          export CC_aarch64_pc_windows_msvc="$LLVM_MINGW_ROOT/bin/aarch64-w64-mingw32-clang"
+          export AR_aarch64_pc_windows_msvc="$LLVM_MINGW_ROOT/bin/llvm-lib"
+          export ARFLAGS_aarch64_pc_windows_msvc="/machine:arm64"
+          bash scripts/package-winemu-tzst.sh
+
+      - name: Verify package contents
+        working-directory: third_party/cross86
+        run: |
+          set -euo pipefail
+          archive="$(find target/packages -maxdepth 1 -name 'cross86-*.tzst' -print -quit)"
+          test -n "$archive"
+          listing="$(tar --zstd -tf "$archive")"
+          grep -qx 'cross86-arm64ec.dll' <<<"$listing"
+          grep -qx 'cross86-wow64.dll' <<<"$listing"
+          sha256sum "$archive" | tee "$archive.sha256"
+
+      - name: Upload Wine frontend package
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross86-wine-arm64ec-wow64
+          path: |
+            third_party/cross86/target/packages/cross86-*.tzst
+            third_party/cross86/target/packages/cross86-*.tzst.sha256
+          if-no-files-found: error
+          retention-days: 14
