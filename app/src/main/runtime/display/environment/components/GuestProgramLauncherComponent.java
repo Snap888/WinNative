@@ -1143,7 +1143,6 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     for (String candidate : preload.trim().split("[:\\s]+")) {
       if (candidate.isEmpty()) continue;
       if (isElfMachine(new File(candidate), expectedMachine)) accepted.add(candidate);
-      else Log.w(TAG, "Cross86 filtered preload with unexpected ELF machine " + expectedMachine + ": " + candidate);
     }
     return String.join(":", accepted);
   }
