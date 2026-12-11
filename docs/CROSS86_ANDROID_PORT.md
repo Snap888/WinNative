@@ -57,6 +57,17 @@ The current launcher path is more restrictive than the container model alone sug
 
 This identifies the integration seam: cross86 cannot be wired only by changing the saved `emulator64` string. The launcher must gain a backend-specific provisioning branch, install cross86's ARM64EC builtin DLL into the correct Wine module location (not blindly into `system32`), preserve FEXCore's 32-bit WoW64 path where needed, and report/rollback failed initialization. The exact builtin-module registration and ntdll hand-off still need proof against the bundled Proton source. No runtime selector is enabled in this milestone.
 
+The pinned ARM64EC frontend source also exposes concrete ABI dependencies that need version-by-version verification:
+
+- `ProcessInit()` installs the call checker, initializes the translator process state, requires a non-null exception dispatcher, allocates an executable return stub through ntdll, and negotiates an EFLAGS sideband through the current CPU area.
+- The frontend reads the current TEB CPU-area pointer at offset `0x1788` and uses additional fixed TEB offsets (including thread identity / ARM64EC state). A mismatch in Proton's TEB layout can corrupt thread state before guest code starts.
+- The ntdll bridge discovers Wine's syscall and `__wine_unix_call_dispatcher` entry points. Memory-notification behavior changes depending on whether Wine's synchronous unix-call dispatcher is present.
+- Thread initialization, guest context save/restore, exception dispatch/resume, suspend/resume and memory-event notifications are part of the required contract; matching DLL imports alone is insufficient.
+- The optional shared code cache connects through a Wine named pipe and starts `cross86-cache-service.exe`. It must be disabled or separately validated in the first Android smoke test so cache-service process startup does not obscure CPU-backend initialization.
+
+These are hard runtime compatibility gates, not packaging details. The exact Proton build must be checked for TEB offsets, dispatcher discovery, builtin registration and memory-notification semantics before enabling cross86.
+
+
 
 Therefore the first realistic WinNative integration target for cross86 is **an experimental alternative to FEXCore inside an ARM64EC Wine prefix**, not a drop-in replacement for Box64 in the standard x86_64 Wine prefix. The cross86 ARM64EC frontend is the closest architectural match. The WoW64 frontend may provide the 32-bit translation path, but that must be verified against the exact Wine runtime.
 
