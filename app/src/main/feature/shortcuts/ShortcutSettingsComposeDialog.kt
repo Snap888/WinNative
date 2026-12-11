@@ -1240,7 +1240,7 @@ class ShortcutSettingsComposeDialog private constructor(
             hasContainerOverride =
                 hasContainerOverride or saveOverride("emulator64", emulator64, container.getEmulator64())
 
-            // Cross86 is a per-shortcut ARM64EC 64-bit backend override.
+            // ARM64EC Cross86 is a per-shortcut Wine builtin override; x86-64 Cross86 is stored in emulator64.
             if (isArm64EC && state.cross86Available.value) {
                 hasContainerOverride = hasContainerOverride or saveOverride(
                     "cross86Enabled",
