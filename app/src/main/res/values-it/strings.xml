@@ -2967,5 +2967,8 @@ Percorso installato:
     <string name="settings_drivers_routed">Driver identificato e installato per %1$s.</string>
     <string name="linux_child_processes_message">Android limita quanti processi in background può avere un’app, e una sessione Linux ne usa molti di più: Steam o un gioco può essere chiuso mentre giochi. Attiva “Disattiva restrizioni sui processi figli” nelle Opzioni sviluppatore. Aprirle ora?</string>
     <string name="linux_child_processes_adb">Android limita quanti processi in background può avere un’app, e una sessione Linux ne usa molti di più: Steam o un gioco può essere chiuso mentre giochi. Questa versione di Android non ha quell’opzione. Da un computer esegui:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">Backend Cross86 per ARM64EC</string>
+    <string name="container_cross86_enable">Usa Cross86 per la traduzione a 64 bit</string>
+    <string name="container_cross86_unavailable">Questa build non include Cross86. Installa la build di test Cross86 per abilitarlo.</string>
 </resources>
 
