@@ -1779,7 +1779,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.get("FAKE_EVDEV_MEMFD_PATHS"),
         envVars.get("FAKE_UDEV_DATA_DIR"));
     FEXCorePresetManager.normalizeSmcChecksEnvVars(envVars, this.envVars);
-    if (cross86LinuxRequested) prepareCross86LinuxEnvironment(envVars, rootDir, new File(winePath).getParentFile());
+    if (cross86LinuxRequested) prepareCross86LinuxEnvironment(envVars, rootDir, new File(winePath).getParentFile(), new File(winePath));
 
     String emulator = container.getEmulator();
     String emulator64 = container.getEmulator64();
