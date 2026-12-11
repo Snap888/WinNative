@@ -159,3 +159,12 @@ For a candidate Wine runtime, the first static gate is now explicit:
 4. Run the guest-thread, cross-process work-list, memory-notification and exception smoke tests before enabling the backend.
 
 The presence of the export in Wine 9.13+ is a **minimum symbol gate only**, not a declaration that every Wine 9.13+ build is compatible. The custom Proton 9 package remains unverified until its binary is inspected.
+
+
+### Provenance of WinNative's bundled Proton 9.0 ARM64EC asset
+
+The repository's `proton-9.0-arm64ec.txz` is a Git LFS object (64,654,348 bytes; LFS SHA-256 `e9df3e74c4a4a17660902092e30b7ceaa5a91cb465f05f28035704808512e180`). Its first addition to WinNative history is commit [aea7fe14](https://github.com/Snap888/WinNative/commit/aea7fe14cde75214d4576509fb18e41cb9240bcc) from 2026-04-10. That commit adds the binary but no build manifest, source revision, patch list or Wine version metadata.
+
+The public Nightlies package notes identify a related `proton-9.0-arm64ec.wcp` as compiled by Xnick417x and publish SHA-256 `f8a99fed387f1b097009129dc49368c8f500927640a9d4c7a192d850b1b2068c` (69,970,812 bytes). WinNative's TXZ object has a different size and digest, so it cannot be treated as the exact same archive; it may be a repack or a distinct build. Neither label nor public package note establishes whether the Wine 9.13 ARM64EC ntdll changes were backported into the WinNative object.
+
+This leaves a concrete verification task: extract the LFS TXZ in a runtime with access to the asset, identify its `ntdll.dll` and build metadata, and inspect its ARM64EC export table for `ProcessPendingCrossProcessEmulatorWork` plus the related dispatcher/callback support. Until that binary-level check is completed, mark the bundled Proton runtime **ABI unknown**, not compatible or incompatible.
