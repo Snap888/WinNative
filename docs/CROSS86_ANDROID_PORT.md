@@ -46,6 +46,18 @@ WinNative already distinguishes two Wine prefix architectures:
 
 This is implemented in `ContainerManager.createContainer()` and enforced by `Container.normalizeEmulatorFieldsForArch()`. The latter currently forces `emulator64 = fexcore` for ARM64EC prefixes. WinNative also has ARM64EC-aware Wine metadata, prefix-pack extraction and checks for ARM64/ARM64EC PE machine types.
 
+### Runtime launch path audit (source-level)
+
+The current launcher path is more restrictive than the container model alone suggests:
+
+- `GuestProgramLauncherComponent.execShellCommand()` launches ARM64EC Wine binaries directly from the Wine `bin` directory; the standard x86_64 Wine command is wrapped with `/usr/bin/box64`.
+- `extractEmulatorsDlls()` installs FEXCore's `libwow64fex.dll` and `libarm64ecfex.dll` into the prefix's `system32` directory. It selects FEXCore content profiles and tracks the installed FEXCore version/mode in container metadata.
+- The ARM64EC prefix normalization currently forces `emulator64=fexcore`; the 32-bit field accepts only `fexcore` or `wowbox64`.
+- FEXCore's app-config override layer writes `.fex-emu/AppConfig/*.json`; these configuration semantics are FEX-specific and cannot be reused as a cross86 configuration mechanism without an adapter.
+
+This identifies the integration seam: cross86 cannot be wired only by changing the saved `emulator64` string. The launcher must gain a backend-specific provisioning branch, install cross86's ARM64EC builtin DLL into the correct Wine module location (not blindly into `system32`), preserve FEXCore's 32-bit WoW64 path where needed, and report/rollback failed initialization. The exact builtin-module registration and ntdll hand-off still need proof against the bundled Proton source. No runtime selector is enabled in this milestone.
+
+
 Therefore the first realistic WinNative integration target for cross86 is **an experimental alternative to FEXCore inside an ARM64EC Wine prefix**, not a drop-in replacement for Box64 in the standard x86_64 Wine prefix. The cross86 ARM64EC frontend is the closest architectural match. The WoW64 frontend may provide the 32-bit translation path, but that must be verified against the exact Wine runtime.
 
 A future backend identifier (for example `cross86`) will require coordinated changes to emulator normalization, runtime/package installation, Wine launch environment and per-container settings. Do not add the identifier to saved settings until the launcher can actually provision and initialize the backend; current normalization would coerce it back to FEXCore.
