@@ -2969,4 +2969,7 @@ Installierter Pfad:
     <string name="settings_drivers_routed">Treiber erkannt und für %1$s installiert.</string>
     <string name="linux_child_processes_message">Android begrenzt die Anzahl der Hintergrundprozesse einer App, und eine Linux-Sitzung nutzt weit mehr: Steam oder ein Spiel kann während des Spielens beendet werden. Aktiviere „Einschränkungen für untergeordnete Prozesse deaktivieren“ in den Entwickleroptionen. Jetzt öffnen?</string>
     <string name="linux_child_processes_adb">Android begrenzt die Anzahl der Hintergrundprozesse einer App, und eine Linux-Sitzung nutzt weit mehr: Steam oder ein Spiel kann während des Spielens beendet werden. Diese Android-Version hat dafür keinen Schalter. Führe an einem Computer aus:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">Cross86-Backend für ARM64EC</string>
+    <string name="container_cross86_enable">Cross86 für 64-Bit-Übersetzung verwenden</string>
+    <string name="container_cross86_unavailable">Dieser Build enthält Cross86 nicht. Installiere den Cross86-Testbuild, um es zu aktivieren.</string>
 </resources>
