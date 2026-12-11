@@ -407,7 +407,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.get("FAKE_EVDEV_MEMFD_PATHS"),
         envVars.get("FAKE_UDEV_DATA_DIR"));
     FEXCorePresetManager.normalizeSmcChecksEnvVars(envVars, this.envVars);
-    if (isCross86LinuxSelected()) prependCross86GuestLibraryPaths(envVars, rootDir);
+    if (isCross86LinuxSelected()) prepareCross86LinuxEnvironment(envVars, rootDir, new File(winePath).getParentFile());
 
     // For arm64ec Wine builds the wine binary is native ARM64 — call it directly
     // with a fully-qualified path. Wrapping with box64 causes it to fail ELF
@@ -425,14 +425,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       }
     } else if (isCross86LinuxSelected()) {
       File cross86Loader = ensureCross86LinuxLoader(context, rootDir);
-      if (cross86Loader != null) {
-        finalCommand = cross86Loader.getAbsolutePath() + " " + command;
-      } else {
-        Log.e(TAG, "Cross86 Linux was selected but its loader is unavailable; falling back to Box64");
-        String box64Path = rootDir.getPath() + "/usr/bin/box64";
-        if (!new File(box64Path).exists()) box64Path = rootDir.getPath() + "/usr/local/bin/box64";
-        finalCommand = box64Path + " " + command;
-      }
+      if (cross86Loader == null) return "Cross86 Linux selected but loader is unavailable; Box64 fallback is disabled.";
+      finalCommand = cross86Loader.getAbsolutePath() + " " + command;
     } else {
       String box64Path = rootDir.getPath() + "/usr/bin/box64";
       if (!new File(box64Path).exists()) box64Path = rootDir.getPath() + "/usr/local/bin/box64";
@@ -876,12 +870,54 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     return "cross86".equalsIgnoreCase(selected == null ? "" : selected.trim());
   }
 
-  private static void prependCross86GuestLibraryPaths(EnvVars envVars, File rootDir) {
-    String current = envVars.get("LD_LIBRARY_PATH");
-    String guestLibraries = rootDir.getPath() + "/usr/lib/x86_64-linux-gnu:"
-        + rootDir.getPath() + "/lib/x86_64-linux-gnu";
-    envVars.put("LD_LIBRARY_PATH",
-        current == null || current.isEmpty() ? guestLibraries : guestLibraries + ":" + current);
+  /** Prepare x86-64 guest environment without leaking Android/AArch64 library paths. */
+  private static void prepareCross86LinuxEnvironment(EnvVars envVars, File rootDir, File protonRoot) {
+    envVars.put("CROSS86_ROOTFS", rootDir.getAbsolutePath());
+    java.util.ArrayList<String> paths = new java.util.ArrayList<>();
+    addExistingGuestLibraryPath(paths, new File(rootDir, "usr/lib/x86_64-linux-gnu"));
+    addExistingGuestLibraryPath(paths, new File(rootDir, "lib/x86_64-linux-gnu"));
+    addExistingGuestLibraryPath(paths, new File(rootDir, "usr/lib64"));
+    addExistingGuestLibraryPath(paths, new File(rootDir, "lib64"));
+    if (protonRoot != null) {
+      addExistingGuestLibraryPath(paths, new File(protonRoot, "lib"));
+      addExistingGuestLibraryPath(paths, new File(protonRoot, "lib64"));
+      addExistingGuestLibraryPath(paths, new File(protonRoot, "lib/x86_64-linux-gnu"));
+    }
+    envVars.put("LD_LIBRARY_PATH", String.join(":", paths));
+    envVars.remove("BOX64_LD_LIBRARY_PATH");
+    String preload = envVars.get("LD_PRELOAD");
+    String filtered = filterCross86Preload(preload);
+    if (filtered.isEmpty()) envVars.remove("LD_PRELOAD");
+    else envVars.put("LD_PRELOAD", filtered);
+    Log.i(TAG, "Cross86 guest env rootfs=" + rootDir.getAbsolutePath()
+        + " LD_LIBRARY_PATH=" + envVars.get("LD_LIBRARY_PATH")
+        + " nativePreloadsFiltered=" + (preload != null && !preload.equals(filtered)));
+  }
+
+  private static void addExistingGuestLibraryPath(java.util.List<String> paths, File dir) {
+    if (dir != null && dir.isDirectory() && !paths.contains(dir.getAbsolutePath())) paths.add(dir.getAbsolutePath());
+  }
+
+  private static String filterCross86Preload(String preload) {
+    if (preload == null || preload.trim().isEmpty()) return "";
+    java.util.ArrayList<String> accepted = new java.util.ArrayList<>();
+    for (String candidate : preload.trim().split("[:\\s]+")) {
+      if (candidate.isEmpty()) continue;
+      if (isX86_64Elf(new File(candidate))) accepted.add(candidate);
+      else Log.w(TAG, "Cross86 ignored non-x86_64 LD_PRELOAD entry: " + candidate);
+    }
+    return String.join(":", accepted);
+  }
+
+  private static boolean isX86_64Elf(File file) {
+    if (file == null || !file.isFile()) return false;
+    try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
+      byte[] h = new byte[20];
+      if (input.read(h) != h.length) return false;
+      int machine = (h[18] & 0xff) | ((h[19] & 0xff) << 8);
+      return h[0] == 0x7f && h[1] == 'E' && h[2] == 'L' && h[3] == 'F'
+          && h[4] == 2 && h[5] == 1 && machine == 62;
+    } catch (IOException ignored) { return false; }
   }
 
   public GuestProgramLauncherComponent(
@@ -1262,7 +1298,6 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     envVars.put("TMPDIR", rootDir.getPath() + "/usr/tmp");
     envVars.put("XDG_DATA_DIRS", rootDir.getPath() + "/usr/share");
     envVars.put("LD_LIBRARY_PATH", rootDir.getPath() + "/usr/lib" + ":" + "/system/lib64");
-    if (isCross86LinuxSelected()) prependCross86GuestLibraryPaths(envVars, rootDir);
     envVars.put("XDG_CONFIG_DIRS", rootDir.getPath() + "/usr/etc/xdg");
     envVars.put("GST_PLUGIN_PATH", rootDir.getPath() + "/usr/lib/gstreamer-1.0");
     envVars.put("FONTCONFIG_PATH", rootDir.getPath() + "/usr/etc/fonts");
@@ -1504,6 +1539,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.get("FAKE_EVDEV_MEMFD_PATHS"),
         envVars.get("FAKE_UDEV_DATA_DIR"));
     FEXCorePresetManager.normalizeSmcChecksEnvVars(envVars, this.envVars);
+    boolean cross86LinuxRequested = isCross86LinuxSelected();
+    File cross86LinuxLoader = cross86LinuxRequested ? ensureCross86LinuxLoader(context, rootDir) : null;
+    if (cross86LinuxRequested && cross86LinuxLoader == null) {
+      MangoHudView.setCross86LinuxDiagnostics(true, false, false);
+      Log.e(TAG, "Cross86 Linux selected but loader preparation failed; refusing Box64 fallback");
+      return -1;
+    }
+    if (cross86LinuxRequested) prepareCross86LinuxEnvironment(envVars, rootDir, new File(winePath).getParentFile());
 
     String emulator = container.getEmulator();
     String emulator64 = container.getEmulator64();
@@ -1522,6 +1565,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     repairRuntimeExecutablePermissions(context, imageFs);
 
     String command = "";
+    boolean cross86LinuxActive = false;
     String overriddenCommand = envVars.get("GUEST_PROGRAM_LAUNCHER_COMMAND");
     if (overriddenCommand.isEmpty()) {
       if (wineInfo.isArm64EC()) {
@@ -1541,15 +1585,11 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
           }
           envVars.put("HODLL", "libwow64fex.dll");
         }
-      } else if ("cross86".equalsIgnoreCase(emulator64 == null ? "" : emulator64.trim())) {
-        File cross86Loader = ensureCross86LinuxLoader(context, rootDir);
-        if (cross86Loader != null) {
-          command = cross86Loader.getAbsolutePath() + " " + guestExecutable;
-          Log.i(TAG, "Selected Cross86 Linux backend for x86_64 Wine: " + cross86Loader);
-        } else {
-          command = imageFs.getBinDir() + "/box64 " + guestExecutable;
-          Log.e(TAG, "Cross86 Linux unavailable; falling back to Box64 for this launch");
-        }
+      } else if (cross86LinuxRequested) {
+        command = cross86LinuxLoader.getAbsolutePath() + " " + guestExecutable;
+        cross86LinuxActive = true;
+        Log.i(TAG, "Cross86 Linux launch selected: loader=" + cross86LinuxLoader
+            + " guest=" + guestExecutable + " rootfs=" + rootDir.getAbsolutePath());
       } else {
         command = imageFs.getBinDir() + "/box64 " + guestExecutable;
       }
@@ -1587,14 +1627,13 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             + "MESA_VK_WSI_DEBUG="
             + envVars.get("MESA_VK_WSI_DEBUG"));
 
+    MangoHudView.setCross86LinuxDiagnostics(cross86LinuxRequested, cross86LinuxLoader != null, cross86LinuxActive);
+
     String wineLauncher;
     if (wineInfo != null && wineInfo.isArm64EC()) {
       wineLauncher = imageFs.getWinePath() + "/bin/wine";
-    } else if ("cross86".equalsIgnoreCase(emulator64 == null ? "" : emulator64.trim())) {
-      File cross86Loader = ensureCross86LinuxLoader(context, rootDir);
-      wineLauncher = cross86Loader != null
-          ? cross86Loader.getAbsolutePath() + " wine"
-          : imageFs.getBinDir() + "/box64 wine";
+    } else if (cross86LinuxRequested) {
+      wineLauncher = cross86LinuxLoader.getAbsolutePath() + " wine";
     } else {
       wineLauncher = imageFs.getBinDir() + "/box64 wine";
     }
