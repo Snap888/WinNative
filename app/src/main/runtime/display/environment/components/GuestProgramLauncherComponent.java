@@ -407,6 +407,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.get("FAKE_EVDEV_MEMFD_PATHS"),
         envVars.get("FAKE_UDEV_DATA_DIR"));
     FEXCorePresetManager.normalizeSmcChecksEnvVars(envVars, this.envVars);
+    if (isCross86LinuxSelected()) prependCross86GuestLibraryPaths(envVars, rootDir);
 
     // For arm64ec Wine builds the wine binary is native ARM64 — call it directly
     // with a fully-qualified path. Wrapping with box64 causes it to fail ELF
@@ -876,6 +877,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     return "cross86".equalsIgnoreCase(selected == null ? "" : selected.trim());
   }
 
+  private static void prependCross86GuestLibraryPaths(EnvVars envVars, File rootDir) {
+    String current = envVars.get("LD_LIBRARY_PATH");
+    String guestLibraries = rootDir.getPath() + "/usr/lib/x86_64-linux-gnu:"
+        + rootDir.getPath() + "/lib/x86_64-linux-gnu";
+    envVars.put("LD_LIBRARY_PATH",
+        current == null || current.isEmpty() ? guestLibraries : guestLibraries + ":" + current);
+  }
+
   public GuestProgramLauncherComponent(
       ContentsManager contentsManager, ContentProfile wineProfile, Shortcut shortcut) {
     this.contentsManager = contentsManager;
@@ -1254,6 +1263,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     envVars.put("TMPDIR", rootDir.getPath() + "/usr/tmp");
     envVars.put("XDG_DATA_DIRS", rootDir.getPath() + "/usr/share");
     envVars.put("LD_LIBRARY_PATH", rootDir.getPath() + "/usr/lib" + ":" + "/system/lib64");
+    if (isCross86LinuxSelected()) prependCross86GuestLibraryPaths(envVars, rootDir);
     envVars.put("XDG_CONFIG_DIRS", rootDir.getPath() + "/usr/etc/xdg");
     envVars.put("GST_PLUGIN_PATH", rootDir.getPath() + "/usr/lib/gstreamer-1.0");
     envVars.put("FONTCONFIG_PATH", rootDir.getPath() + "/usr/etc/fonts");
