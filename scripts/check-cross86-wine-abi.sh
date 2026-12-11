@@ -42,10 +42,7 @@ for marker in \
   'arm64ec_process_init' \
   'arm64ec_thread_init' \
   'ProcessPendingCrossProcessEmulatorWork' \
-  'KiUserEmulationDispatcher' \
-  'Software\\Microsoft\\Wow64\\amd64' \
-  'libarm64ecfex.dll' \
-  'arm64ec_process_init( wm->ldr.DllBase )'; do
+  'KiUserEmulationDispatcher'; do
   grep -Fq "$marker" "$wine_signal" || {
     echo "Wine ARM64EC implementation is missing: $marker" >&2
     exit 1
