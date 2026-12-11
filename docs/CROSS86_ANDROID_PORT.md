@@ -190,3 +190,14 @@ Candidate source files for the next comparison are:
 - `.github/workflows/build-proton-p9-arm64ec.yml`
 
 This narrows the path forward: compare the cross86 pinned frontend's expected Wine callbacks and TEB layout against this Proton 9 ARM64EC source tree, then determine whether the bundled package can be reproduced from the verified tree. Do not infer package compatibility from the shared `9.0-arm64ec` label.
+
+
+### Reproducible source-level ABI gate
+
+Added `scripts/check-cross86-wine-abi.sh` and a dedicated `wine-abi-source-gate` CI job. The job checks out both pinned sources (cross86 `28bf326eadd09805d5e8c3311b0ea1bea2797208` and Proton/Wine candidate `246039fcea1eac180e09e5d83092c463c6e372d4`) and verifies:
+
+- every import in cross86's `ntdll-cross86.def` is declared by the candidate Wine `ntdll.spec`;
+- the ARM64EC work-list, emulation dispatcher and private unix-call dispatcher symbols are declared;
+- the candidate `signal_arm64ec.c` contains CPU-area access, cross-process work-list setup, process/thread initialization and dispatcher implementation markers.
+
+This makes the source-level compatibility check repeatable in CI. It intentionally reports only a static ABI/source pass: it does not inspect the bundled LFS archive, prove that the archive came from this source revision, compile Wine, or establish Android runtime compatibility.
