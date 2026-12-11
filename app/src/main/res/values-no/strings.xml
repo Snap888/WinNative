@@ -2966,4 +2966,7 @@ Installert bane:
     <string name="settings_drivers_routed">Driveren ble identifisert og installert for %1$s.</string>
     <string name="linux_child_processes_message">Android begrenser hvor mange bakgrunnsprosesser en app kan ha, og en Linux-økt bruker langt flere: Steam eller et spill kan bli avsluttet mens du spiller. Slå på «Deaktiver begrensninger for underordnede prosesser» i utvikleralternativer. Åpne dem nå?</string>
     <string name="linux_child_processes_adb">Android begrenser hvor mange bakgrunnsprosesser en app kan ha, og en Linux-økt bruker langt flere: Steam eller et spill kan bli avsluttet mens du spiller. Denne Android-versjonen har ikke den innstillingen. Kjør fra en datamaskin:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">Cross86-motor for ARM64EC</string>
+    <string name="container_cross86_enable">Bruk Cross86 for 64-bit oversettelse</string>
+    <string name="container_cross86_unavailable">Denne versjonen inneholder ikke Cross86. Installer Cross86-testversjonen for å aktivere den.</string>
 </resources>
