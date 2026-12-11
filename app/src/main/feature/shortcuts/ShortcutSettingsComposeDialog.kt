@@ -1059,7 +1059,8 @@ class ShortcutSettingsComposeDialog private constructor(
                     if (hasWowbox64) entryById("wowbox64") else null
                 )
         } else {
-            state.emulator64Entries.value = listOfNotNull(entryById("box64"))
+            state.emulator64Entries.value =
+                listOfNotNull(entryById("box64"), entryById("cross86"))
             state.emulator32Entries.value = listOfNotNull(entryById("box64"))
         }
 
