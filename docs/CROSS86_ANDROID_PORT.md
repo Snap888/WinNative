@@ -12,7 +12,7 @@ The Linux AArch64 loader and Windows/Wine frontends build successfully in CI. Ar
 - `cross86-cache-service.exe`: PE32+, ARM64, 627,200 bytes.
 - Wine package SHA-256: `a7d264b48550b48a368553297ee79d495500b1a1d65dd5bef72e2f579e5e5f55`.
 
-The WoW64 DLL exposes the expected `BTCpu*` entry points (including process/thread init/term, simulate, context, memory notifications and processor feature queries). The ARM64EC image is ARM64X and does not expose a conventional PE export directory in the inspected artifact. It must be integrated according to the exact ARM64EC/Wine contract, not treated as a drop-in WoW64 DLL.
+The WoW64 DLL exposes the expected `BTCpu*` entry points (including process/thread init/term, simulate, context, memory notifications and processor feature queries). The ARM64EC image is ARM64X and is deliberately linked as a Wine builtin DLL (the build script stamps the `Wine builtin DLL` marker); it does not use the same conventional PE export table as the WoW64 frontend. It imports ntdll and must be loaded through Wine's builtin-module path. It must not be treated as a drop-in WoW64 DLL.
 
 ## Android frontend blocker
 
@@ -29,11 +29,11 @@ Android uses the Linux kernel syscall ABI, but application processes are additio
 
 ## Windows/Wine frontend contract
 
-The Windows frontends are built as static libraries and packaged into Windows PE DLLs. The WoW64 frontend imports and calls Wine/Windows ntdll and wow64 interfaces, including context management, virtual memory, thread and syscall dispatch functions. The ARM64EC frontend also depends on Wine ntdll internals, TEB/CPU-area layout, exception dispatch, memory notifications and process/thread lifecycle callbacks.
+The Windows frontends are built as static libraries and packaged into Windows PE DLLs. The WoW64 frontend exports the `BTCpu*` interface and imports Wine/Windows ntdll and wow64 interfaces, including context management, virtual memory, thread and syscall dispatch functions. The ARM64EC frontend is linked as a Wine builtin DLL and imports ntdll; its build script stamps the Wine builtin marker. It also depends on Wine ntdll internals, TEB/CPU-area layout, exception dispatch, memory notifications and process/thread lifecycle callbacks.
 
 WinNative uses an Android/Bionic Wine runtime, so the Windows-targeted DLLs cannot be loaded by Android's Bionic linker. They must be installed into the Wine prefix/runtime and loaded by a Wine build that implements the matching CPU-emulator/ARM64EC integration contract. Before packaging, compare the frontend imports, exported entry points, structure layouts and required Wine patches against the exact Wine source/revision shipped by WinNative.
 
-The upstream README documents build commands and supported target families, but does not document a complete Wine patch series or a standalone Android integration procedure. Do not infer that a successful DLL build proves Wine compatibility.
+The upstream ARM64EC build script links the frontend with the Wine builtin DLL marker and builds the ARM64EC cache service. This is a much closer integration contract than a generic Windows DLL, but it still does not prove that WinNative's selected Wine/Proton build contains the matching builtin-module loader hooks and ntdll layout. The upstream README documents build commands and supported target families, but does not document a complete Wine patch series or a standalone Android integration procedure. Do not infer that a successful DLL build proves Wine compatibility.
 
 ## WinNative integration points
 
