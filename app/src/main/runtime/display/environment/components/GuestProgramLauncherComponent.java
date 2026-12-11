@@ -1090,7 +1090,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       addExistingGuestLibraryPath(paths, new File(protonRoot, "lib/x86_64-linux-gnu"));
     }
     envVars.put("LD_LIBRARY_PATH", String.join(":", paths));
-    envVars.remove("BOX64_LD_LIBRARY_PATH");
+    // Box64 remains the 32-bit WoW64 backend; preserve its independent search path.
     envVars.remove("WINELOADER");
     envVars.remove("WINESERVER");
     File wineBinary = resolveCross86WineBinary(wineBinDir);
@@ -1098,9 +1098,15 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     File wineServer = resolveCross86WineServer(wineBinDir);
     if (wineServer != null) envVars.put("WINESERVER", toCross86GuestPath(rootDir, wineServer));
     String preload = envVars.get("LD_PRELOAD");
-    String filtered = filterCross86Preload(preload);
-    if (filtered.isEmpty()) envVars.remove("LD_PRELOAD");
-    else envVars.put("LD_PRELOAD", filtered);
+    String guestPreload = filterPreloadForElfMachine(preload, 62);
+    String box64Preload = filterPreloadForElfMachine(preload, 183);
+    if (guestPreload.isEmpty()) envVars.remove("LD_PRELOAD");
+    else envVars.put("LD_PRELOAD", guestPreload);
+    if (!box64Preload.isEmpty()) {
+      String existingBox64Preload = envVars.get("BOX64_LD_PRELOAD");
+      envVars.put("BOX64_LD_PRELOAD", existingBox64Preload == null || existingBox64Preload.isEmpty()
+          ? box64Preload : existingBox64Preload + ":" + box64Preload);
+    }
     Log.i(TAG, "Cross86 guest env rootfs=" + rootDir.getAbsolutePath()
         + " LD_LIBRARY_PATH=" + envVars.get("LD_LIBRARY_PATH")
         + " nativePreloadsFiltered=" + (preload != null && !preload.equals(filtered)));
@@ -1130,25 +1136,29 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     return false;
   }
 
-  private static String filterCross86Preload(String preload) {
+  private static String filterPreloadForElfMachine(String preload, int expectedMachine) {
     if (preload == null || preload.trim().isEmpty()) return "";
     java.util.ArrayList<String> accepted = new java.util.ArrayList<>();
     for (String candidate : preload.trim().split("[:\\s]+")) {
       if (candidate.isEmpty()) continue;
-      if (isX86_64Elf(new File(candidate))) accepted.add(candidate);
-      else Log.w(TAG, "Cross86 ignored non-x86_64 LD_PRELOAD entry: " + candidate);
+      if (isElfMachine(new File(candidate), expectedMachine)) accepted.add(candidate);
+      else Log.w(TAG, "Cross86 filtered preload with unexpected ELF machine " + expectedMachine + ": " + candidate);
     }
     return String.join(":", accepted);
   }
 
   private static boolean isX86_64Elf(File file) {
+    return isElfMachine(file, 62);
+  }
+
+  private static boolean isElfMachine(File file, int expectedMachine) {
     if (file == null || !file.isFile()) return false;
     try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
       byte[] h = new byte[20];
       if (input.read(h) != h.length) return false;
       int machine = (h[18] & 0xff) | ((h[19] & 0xff) << 8);
       return h[0] == 0x7f && h[1] == 'E' && h[2] == 'L' && h[3] == 'F'
-          && h[4] == 2 && h[5] == 1 && machine == 62;
+          && h[4] == 2 && h[5] == 1 && machine == expectedMachine;
     } catch (IOException ignored) { return false; }
   }
 
