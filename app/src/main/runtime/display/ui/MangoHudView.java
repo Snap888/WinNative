@@ -70,6 +70,16 @@ public class MangoHudView extends View {
   public static final int EL_CLOCK = 18;
   public static final int EL_THROTTLE = 19;
   public static final int ELEMENT_COUNT = 20;
+
+  // App-side preflight only; native loader/translation state remains UNKNOWN.
+  private static volatile boolean cross86Requested;
+  private static volatile boolean cross86Prepared;
+
+  public static void setCross86Diagnostics(boolean requested, boolean prepared) {
+    cross86Requested = requested;
+    cross86Prepared = requested && prepared;
+  }
+
   // Original ten elements plus both clock cells on; the rest opt-in.
   private static final int DEFAULT_ELEMENTS_MASK = 0xFFF;
 
@@ -1257,6 +1267,10 @@ public class MangoHudView extends View {
     }
     if (elements[EL_CLOCK]) smallRows++;
     if (elements[EL_THROTTLE] && throttleStatus > 0) smallRows++;
+    if (cross86Requested) {
+      smallRows++;
+      w = Math.max(w, smallCharW * 58f);
+    }
     w = Math.max(w, charW * 13f);
     float h = rows * rowH + smallRows * smallRowH;
     if (elements[EL_GRAPH]) {
@@ -1383,6 +1397,14 @@ public class MangoHudView extends View {
         String text = THROTTLE_TEXT[throttleStatus];
         int color = throttleStatus >= 3 ? C_THROTTLE_HOT : C_THROTTLE_WARN;
         drawOutlinedSmall(canvas, text, 0, text.length(), pad, y + smallBaseline, color);
+        y += smallRowH;
+      }
+      if (cross86Requested) {
+        String diagnostic = cross86Prepared
+            ? "Cross86: PREPARED | DLL+SHA256: OK | REGISTRY: OK | LOADER: UNKNOWN | ACTIVE: UNKNOWN"
+            : "Cross86: PREFLIGHT FAILED | LOADER: UNKNOWN | ACTIVE: UNKNOWN";
+        drawOutlinedSmall(canvas, diagnostic, 0, diagnostic.length(), pad,
+            y + smallBaseline, cross86Prepared ? C_GPU : C_THROTTLE_HOT);
         y += smallRowH;
       }
       if (elements[EL_GRAPH]) {
