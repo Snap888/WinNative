@@ -1026,7 +1026,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       long peOffset = Integer.toUnsignedLong(input.readInt());
       if (peOffset + 4 > input.length()) return false;
       input.seek(peOffset);
-      return input.readInt() == 0x00004550;
+      if (input.readInt() != 0x00004550) return false;
+      int machine = input.readUnsignedShort();
+      return machine == 0x8664;
     } catch (IOException ignored) {
       return false;
     }
@@ -1054,6 +1056,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     if (basename.equals("wineserver")) {
       File server = resolveCross86WineServer(wineBinDir);
       return server == null ? null : loader.getAbsolutePath() + " " + server.getAbsolutePath() + args;
+    }
+    File direct = new File(first);
+    if (!direct.isFile()) direct = new File(wineBinDir, first);
+    if (isX86_64Elf(direct)) {
+      FileUtils.chmod(direct, 0755);
+      return loader.getAbsolutePath() + " " + direct.getAbsolutePath() + args;
     }
     return loader.getAbsolutePath() + " " + trimmed;
   }
