@@ -87,6 +87,73 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+
+  android-linux-loader:
+    name: Build Cross86 Linux x86-64 loader for Android ARM64
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout WinNative
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout pinned Cross86 source
+        uses: actions/checkout@v4
+        with:
+          repository: Snap888/cross86
+          ref: 28bf326eadd09805d5e8c3311b0ea1bea2797208
+          path: third_party/cross86
+          persist-credentials: false
+
+      - name: Set up Rust Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager_bin="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -perm -u+x | sort -V | tail -n 1)"
+          test -n "$sdkmanager_bin"
+          yes | "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --install "ndk;27.3.13750724"
+
+      - name: Build Android-native Cross86 Linux loader
+        working-directory: third_party/cross86
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/27.3.13750724"
+          toolchain="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export PATH="$toolchain:$PATH"
+          export CC_aarch64_linux_android="$toolchain/aarch64-linux-android35-clang"
+          export AR_aarch64_linux_android="$toolchain/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$toolchain/aarch64-linux-android35-clang"
+          cargo build --locked --release -p frontend-linux --target aarch64-linux-android
+
+      - name: Verify Android loader ABI
+        working-directory: third_party/cross86
+        run: |
+          set -euo pipefail
+          loader=target/aarch64-linux-android/release/loader-linux
+          test -s "$loader"
+          file "$loader"
+          readelf -h "$loader" | grep -q 'Class:.*ELF64'
+          readelf -h "$loader" | grep -q 'Machine:.*AArch64'
+          readelf -l "$loader" | grep -q 'INTERP' && { echo "Expected Android-native static loader, got PT_INTERP"; exit 1; } || true
+
+      - name: Upload Android Cross86 Linux loader
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross86-linux-android-arm64-experimental
+          path: third_party/cross86/target/aarch64-linux-android/release/loader-linux
+          if-no-files-found: error
+          retention-days: 14
+
   android-core:
     name: Android ARM64 portability probe (translator core)
     runs-on: ubuntu-latest
