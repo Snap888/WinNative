@@ -137,6 +137,8 @@ jobs:
 
       - name: Verify package contents
         working-directory: third_party/cross86
+        env:
+          LLVM_MINGW_ROOT: ${{ runner.temp }}/llvm-mingw
         run: |
           set -euo pipefail
           archive="$(find target/packages -maxdepth 1 -name 'cross86-*.tzst' -print -quit)"
@@ -144,6 +146,19 @@ jobs:
           listing="$(tar --zstd -tf "$archive")"
           grep -qx 'cross86-arm64ec.dll' <<<"$listing"
           grep -qx 'cross86-wow64.dll' <<<"$listing"
+          grep -qx 'cross86-cache-service.exe' <<<"$listing"
+          stage="$(mktemp -d)"
+          trap 'rm -rf "$stage"' EXIT
+          tar --zstd -xf "$archive" -C "$stage"
+          export PATH="${LLVM_MINGW_ROOT}/bin:$PATH"
+          llvm-objdump -p "$stage/cross86-arm64ec.dll" > "$stage/arm64ec.txt"
+          llvm-objdump -p "$stage/cross86-wow64.dll" > "$stage/wow64.txt"
+          grep -q 'coff-arm64x' "$stage/arm64ec.txt"
+          grep -q 'coff-arm64' "$stage/wow64.txt"
+          grep -q 'BTCpuProcessInit' "$stage/wow64.txt"
+          grep -q 'BTCpuSimulate' "$stage/wow64.txt"
+          grep -q 'BTCpuThreadInit' "$stage/wow64.txt"
+          file "$stage/cross86-cache-service.exe" | grep -q 'PE32+'
           sha256sum "$archive" | tee "$archive.sha256"
 
       - name: Upload Wine frontend package
