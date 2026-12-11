@@ -2902,4 +2902,7 @@
     <string name="settings_drivers_routed">ड्राइवर की पहचान करके %1$s के लिए इंस्टॉल किया गया।</string>
     <string name="linux_child_processes_message">Android किसी ऐप की बैकग्राउंड प्रक्रियाओं की संख्या सीमित करता है, और Linux सत्र उससे कहीं अधिक चलाता है: खेलते समय Steam या गेम बंद हो सकता है। डेवलपर विकल्पों में “चाइल्ड प्रोसेस प्रतिबंध अक्षम करें” चालू करें। अभी खोलें?</string>
     <string name="linux_child_processes_adb">Android किसी ऐप की बैकग्राउंड प्रक्रियाओं की संख्या सीमित करता है, और Linux सत्र उससे कहीं अधिक चलाता है: खेलते समय Steam या गेम बंद हो सकता है। Android के इस संस्करण में यह विकल्प नहीं है। कंप्यूटर से चलाएँ:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">ARM64EC के लिए Cross86 बैकएंड</string>
+    <string name="container_cross86_enable">64-बिट अनुवाद के लिए Cross86 का उपयोग करें</string>
+    <string name="container_cross86_unavailable">इस बिल्ड में Cross86 शामिल नहीं है। इसे सक्षम करने के लिए Cross86 टेस्ट बिल्ड इंस्टॉल करें।</string>
 </resources>
