@@ -226,3 +226,35 @@ jobs:
             third_party/cross86/target/packages/cross86-*.tzst.sha256
           if-no-files-found: error
           retention-days: 14
+
+  wine-abi-source-gate:
+    name: Check cross86 against candidate Proton 9 ARM64EC source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout WinNative
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout pinned cross86 source
+        uses: actions/checkout@v4
+        with:
+          repository: Snap888/cross86
+          ref: 28bf326eadd09805d5e8c3311b0ea1bea2797208
+          path: third_party/cross86
+          persist-credentials: false
+
+      # Candidate source tree contains Proton 9 ARM64EC ntdll backports.
+      # This is a static source ABI gate, not proof that the bundled TXZ/WCP
+      # was built from this revision or that runtime behavior is compatible.
+      - name: Checkout pinned Proton 9 ARM64EC source
+        uses: actions/checkout@v4
+        with:
+          repository: The412Banner/proton-wine
+          ref: 246039fcea1eac180e09e5d83092c463c6e372d4
+          path: third_party/proton-wine
+          persist-credentials: false
+
+      - name: Check cross86 imports against Wine ntdll source ABI
+        run: |
+          bash scripts/check-cross86-wine-abi.sh third_party/cross86 third_party/proton-wine
