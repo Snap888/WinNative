@@ -57,6 +57,7 @@ required = {
     "container_cross86_title",
     "container_cross86_enable",
     "container_cross86_unavailable",
+    "container_cross86_enable_x86",
 }
 base_path = "app/src/main/res/values/strings.xml"
 base = {e.attrib.get("name"): (e.text or "") for e in ET.parse(base_path).getroot()}
