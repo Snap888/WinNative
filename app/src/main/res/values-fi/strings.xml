@@ -2505,7 +2505,7 @@ Asennuspolku:
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">GPU-ajuri</string>
     <string name="retro_gpu_driver_system">Järjestelmä (Oletus)</string>
-    <string name="retro_gpu_driver_hint">Asenna Turnip-ajurit kohdasta Asetukset \u2192 Ajurit. Samat ajurit toimivat sekä PC- että PS2-peleissä.</string>
+    <string name="retro_gpu_driver_hint">Asenna Turnip-ajurit kohdasta Asetukset → Ajurit. Samat ajurit toimivat sekä PC- että PS2-peleissä.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">PS2 HDD (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Virtuaalinen sisäinen asema HDD-pohjaisille peleille, kuten Final Fantasy XI. Käynnistää pelin uudelleen.</string>
