@@ -18,6 +18,7 @@ grep -Fq 'installCross86CacheService(system32dir)' "$launcher"
 grep -Fq 'CROSS86_CACHE_SERVICE_NAME = "cross86-cache-service.exe"' "$launcher"
 grep -Fq 'CROSS86_CACHE_SERVICE_NAME + ".sha256"' "$launcher"
 grep -Fq 'CROSS86_SHARED_CODE_CACHE", "1"' "$launcher"
+grep -Fq 'cross86Arm64ecActive && cross86CacheServiceReady' "$launcher"
 
 # Launch-time diagnostics must report backend, both ELF identities, PID and failures.
 grep -Fq 'CROSS86_LAUNCH backend=' "$process"
