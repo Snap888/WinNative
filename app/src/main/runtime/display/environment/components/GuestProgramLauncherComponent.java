@@ -1078,27 +1078,40 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     return loader.getAbsolutePath() + " " + trimmed;
   }
 
-  /** Prepare x86-64 guest environment without leaking Android/AArch64 library paths. */
+  /** Prepare the Linux guest environment consumed by Cross86's rootfs-aware path resolver. */
   private static void prepareCross86LinuxEnvironment(EnvVars envVars, File rootDir, File protonRoot, File wineBinDir) {
-    envVars.put("CROSS86_ROOTFS", rootDir.getAbsolutePath());
+    String rootPath;
+    try {
+      rootPath = rootDir.getCanonicalPath();
+    } catch (IOException ignored) {
+      rootPath = rootDir.getAbsolutePath();
+    }
+    envVars.put("CROSS86_ROOTFS", rootPath);
+
+    // Cross86 interprets absolute guest paths relative to CROSS86_ROOTFS. Passing Android host
+    // paths here would make it look for <rootfs>/<rootfs>/usr/lib and fail to resolve the ELF
+    // interpreter and Proton's private libraries.
     java.util.ArrayList<String> paths = new java.util.ArrayList<>();
-    addExistingGuestLibraryPath(paths, new File(rootDir, "usr/lib/x86_64-linux-gnu"));
-    addExistingGuestLibraryPath(paths, new File(rootDir, "lib/x86_64-linux-gnu"));
+    addExistingGuestLibraryPath(paths, rootDir, new File(rootDir, "usr/lib/x86_64-linux-gnu"));
+    addExistingGuestLibraryPath(paths, rootDir, new File(rootDir, "lib/x86_64-linux-gnu"));
     if (protonRoot != null) {
-      addExistingGuestLibraryPath(paths, new File(protonRoot, "lib"));
-      addExistingGuestLibraryPath(paths, new File(protonRoot, "lib64"));
-      addExistingGuestLibraryPath(paths, new File(protonRoot, "lib/x86_64-linux-gnu"));
+      addExistingGuestLibraryPath(paths, rootDir, new File(protonRoot, "lib"));
+      addExistingGuestLibraryPath(paths, rootDir, new File(protonRoot, "lib64"));
+      addExistingGuestLibraryPath(paths, rootDir, new File(protonRoot, "lib/x86_64-linux-gnu"));
     }
     envVars.put("LD_LIBRARY_PATH", String.join(":", paths));
-    // Box64 remains the 32-bit WoW64 backend; preserve its independent search path.
+
+    // The 32-bit WoW64 path still belongs to Box64. Do not feed its AArch64 preload libraries
+    // to the x86-64 guest loader; retain them only in BOX64_LD_PRELOAD.
     envVars.remove("WINELOADER");
     envVars.remove("WINESERVER");
     File wineBinary = resolveCross86WineBinary(wineBinDir);
     if (wineBinary != null) envVars.put("WINELOADER", toCross86GuestPath(rootDir, wineBinary));
     File wineServer = resolveCross86WineServer(wineBinDir);
     if (wineServer != null) envVars.put("WINESERVER", toCross86GuestPath(rootDir, wineServer));
+
     String preload = envVars.get("LD_PRELOAD");
-    String guestPreload = filterPreloadForElfMachine(preload, 62);
+    String guestPreload = toCross86GuestPreload(rootDir, filterPreloadForElfMachine(preload, 62));
     String box64Preload = filterPreloadForElfMachine(preload, 183);
     if (guestPreload.isEmpty()) envVars.remove("LD_PRELOAD");
     else envVars.put("LD_PRELOAD", guestPreload);
@@ -1107,10 +1120,29 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       envVars.put("BOX64_LD_PRELOAD", existingBox64Preload == null || existingBox64Preload.isEmpty()
           ? box64Preload : existingBox64Preload + ":" + box64Preload);
     }
-    Log.i(TAG, "Cross86 guest env rootfs=" + rootDir.getAbsolutePath()
-        + " LD_LIBRARY_PATH=" + envVars.get("LD_LIBRARY_PATH")
+    Log.i(TAG, "Cross86 Linux launch environment: rootfs=" + rootPath
+        + " libraryPath=" + envVars.get("LD_LIBRARY_PATH")
+        + " wineLoader=" + envVars.get("WINELOADER")
+        + " wineServer=" + envVars.get("WINESERVER")
         + " guestPreload=" + guestPreload
-        + " BOX64_LD_PRELOAD=" + envVars.get("BOX64_LD_PRELOAD"));
+        + " box64Preload=" + envVars.get("BOX64_LD_PRELOAD"));
+  }
+
+  private static void addExistingGuestLibraryPath(java.util.List<String> paths, File rootDir, File directory) {
+    if (directory == null || !directory.isDirectory() || !containsX86_64Elf(directory)) return;
+    String guestPath = toCross86GuestPath(rootDir, directory);
+    if (!paths.contains(guestPath)) paths.add(guestPath);
+  }
+
+  private static String toCross86GuestPreload(File rootDir, String preload) {
+    if (preload == null || preload.isEmpty()) return "";
+    java.util.ArrayList<String> guestPaths = new java.util.ArrayList<>();
+    for (String path : preload.split(":")) {
+      if (path.isEmpty()) continue;
+      String guestPath = toCross86GuestPath(rootDir, new File(path));
+      if (!guestPaths.contains(guestPath)) guestPaths.add(guestPath);
+    }
+    return String.join(":", guestPaths);
   }
 
   private static String toCross86GuestPath(File rootDir, File file) {
