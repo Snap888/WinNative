@@ -583,48 +583,61 @@ public abstract class ProcessHelper {
     }
   }
 
+  /**
+   * Splits a command into ProcessBuilder arguments. Quotes group a single argument and are
+   * syntactic only: they must not be passed literally to the child process. Backslash escapes
+   * whitespace and quote characters; shell expansion and operators are intentionally not run.
+   */
   public static String[] splitCommand(String command) {
     ArrayList<String> result = new ArrayList<>();
-    boolean startedQuotes = false;
     StringBuilder value = new StringBuilder();
-    char currChar, nextChar;
-    for (int i = 0, count = command.length(); i < count; i++) {
-      currChar = command.charAt(i);
-      char quoteChar = '"';
+    char quote = 0;
+    boolean escaping = false;
+    boolean tokenStarted = false;
 
-      if (startedQuotes) {
-        if (currChar == quoteChar) {
-          startedQuotes = false;
-          if (value.length() > 0) {
-            value.append(quoteChar);
-            result.add(value.toString());
-            value.setLength(0);
-          }
-        } else value.append(currChar);
-      } else if (currChar == '"' || currChar == '\'') {
-        if (currChar == '\'') quoteChar = '\'';
-        startedQuotes = true;
-        value.append(quoteChar);
-      } else {
-        nextChar = i < count - 1 ? command.charAt(i + 1) : '\0';
-        if (currChar == ' ' || (currChar == '\\' && nextChar == ' ')) {
-          if (currChar == '\\') {
-            value.append(' ');
-            i++;
-          } else if (value.length() > 0) {
-            result.add(value.toString());
-            value.setLength(0);
-          }
+    for (int i = 0; i < command.length(); i++) {
+      char current = command.charAt(i);
+      if (escaping) {
+        value.append(current);
+        escaping = false;
+        tokenStarted = true;
+        continue;
+      }
+
+      if (current == '\\\\' && quote != '\'') {
+        escaping = true;
+        tokenStarted = true;
+        continue;
+      }
+
+      if (quote != 0) {
+        if (current == quote) {
+          quote = 0;
         } else {
-          value.append(currChar);
-          if (i == count - 1) {
-            result.add(value.toString());
-            value.setLength(0);
-          }
+          value.append(current);
         }
+        tokenStarted = true;
+        continue;
+      }
+
+      if (current == '"' || current == '\'') {
+        quote = current;
+        tokenStarted = true;
+      } else if (Character.isWhitespace(current)) {
+        if (tokenStarted) {
+          result.add(value.toString());
+          value.setLength(0);
+          tokenStarted = false;
+        }
+      } else {
+        value.append(current);
+        tokenStarted = true;
       }
     }
 
+    if (escaping) value.append('\\\\');
+    if (quote != 0) throw new IllegalArgumentException("Unterminated quote in command");
+    if (tokenStarted) result.add(value.toString());
     return result.toArray(new String[0]);
   }
 
