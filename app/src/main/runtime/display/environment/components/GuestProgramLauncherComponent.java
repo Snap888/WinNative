@@ -2138,6 +2138,10 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       wineLauncher = imageFs.getBinDir() + "/box64 wine";
     }
     updatePrefixBeforeSession(envVars, wineLauncher, explicitPrefixUpdateCommand, rootDir, imageFs);
+    if (cross86Arm64ecPreflightFailed) {
+      Log.e(TAG, "Cross86 ARM64EC registry restoration failed during prefix update; refusing to launch");
+      return -1;
+    }
 
     return ProcessHelper.exec(
         command,
