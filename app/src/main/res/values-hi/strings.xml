@@ -2403,7 +2403,7 @@
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">GPU ड्राइवर</string>
     <string name="retro_gpu_driver_system">सिस्टम (डिफ़ॉल्ट)</string>
-    <string name="retro_gpu_driver_hint">Turnip ड्राइवर सेटिंग्स \u2192 ड्राइवर्स में इंस्टॉल करें। ये ड्राइवर PC और PS2 दोनों गेम्स के लिए काम करते हैं।</string>
+    <string name="retro_gpu_driver_hint">Turnip ड्राइवर सेटिंग्स → ड्राइवर्स में इंस्टॉल करें। ये ड्राइवर PC और PS2 दोनों गेम्स के लिए काम करते हैं।</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">PS2 HDD (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Final Fantasy XI जैसे HDD-आधारित गेम के लिए वर्चुअल आंतरिक ड्राइव। गेम को पुनः आरंभ करता है।</string>
