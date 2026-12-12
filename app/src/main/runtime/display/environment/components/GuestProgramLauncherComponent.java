@@ -851,6 +851,10 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   private boolean configureCross86Wow64Backend(File system32dir, boolean requested) {
     boolean applied = "1".equals(container.getExtra("cross86Wow64Applied"));
     String savedPrevious = container.getExtra("cross86PreviousWow64Module", "");
+    if (applied && savedPrevious.isEmpty()) {
+      Log.e(TAG, "Cross86 WoW64 was previously applied but its rollback journal is missing");
+      return false;
+    }
     File prefixDir = new File(environment.getImageFs().getRootDir(), "home/xuser/.wine");
     File registryFile = new File(prefixDir, "system.reg");
     if (!requested) {
