@@ -604,15 +604,15 @@ public abstract class ProcessHelper {
         continue;
       }
 
-      if (current == '\\\\' && quote != '\'') {
-        char next = i + 1 < command.length() ? command.charAt(i + 1) : '\\0';
+      if (current == '\\' && quote != '\'') {
+        char next = i + 1 < command.length() ? command.charAt(i + 1) : '\0';
         boolean escapesNext = quote == '"'
-            ? (next == '"' || next == '\\\\')
-            : (Character.isWhitespace(next) || next == '"' || next == '\\'' || next == '\\\\');
+            ? (next == '"' || next == '\\')
+            : (Character.isWhitespace(next) || next == '"' || next == '\'' || next == '\\');
         if (escapesNext) {
           escaping = true;
         } else {
-          // Preserve Windows path separators such as C:\\Program Files\\game.exe.
+          // Preserve Windows path separators such as C:\Program Files\game.exe.
           value.append(current);
         }
         tokenStarted = true;
@@ -644,7 +644,7 @@ public abstract class ProcessHelper {
       }
     }
 
-    if (escaping) value.append('\\\\');
+    if (escaping) value.append('\\');
     if (quote != 0) throw new IllegalArgumentException("Unterminated quote in command");
     if (tokenStarted) result.add(value.toString());
     return result.toArray(new String[0]);
