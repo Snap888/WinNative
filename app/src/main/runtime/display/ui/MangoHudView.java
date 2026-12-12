@@ -77,6 +77,12 @@ public class MangoHudView extends View {
   private static volatile boolean cross86LinuxRequested;
   private static volatile boolean cross86LinuxPrepared;
   private static volatile boolean cross86LinuxActive;
+  private static volatile String cross86RuntimeStatus = "BACKEND: NOT STARTED | ELF: UNKNOWN | PID: --";
+
+  public static void setCross86RuntimeDiagnostics(String status) {
+    cross86RuntimeStatus = status == null || status.trim().isEmpty()
+        ? "BACKEND: UNKNOWN | ELF: UNKNOWN | PID: --" : status;
+  }
 
   public static void setCross86Diagnostics(boolean requested, boolean prepared) {
     cross86Requested = requested;
@@ -1422,14 +1428,14 @@ public class MangoHudView extends View {
               ? "Cross86 Linux: LOADER READY | SHA256: OK"
               : "Cross86 Linux: LOADER MISSING";
           runtime = cross86LinuxActive
-              ? "BACKEND: CROSS86 SELECTED | TRANSLATION: UNKNOWN"
-              : "BACKEND: NOT ACTIVE | TRANSLATION: UNKNOWN";
+              ? cross86RuntimeStatus
+              : "BACKEND: NOT ACTIVE | ELF: UNKNOWN | PID: --";
         } else {
           prepared = cross86Prepared;
           preparation = prepared
               ? "Cross86: PREPARED | DLL+SHA256: OK | REGISTRY: OK"
               : "Cross86: PREFLIGHT FAILED";
-          runtime = "LOADER: UNKNOWN | ACTIVE: UNKNOWN";
+          runtime = cross86Prepared ? cross86RuntimeStatus : "LOADER: NOT READY | PID: --";
         }
         int diagnosticColor = prepared ? C_GPU : C_THROTTLE_HOT;
         drawOutlinedSmall(canvas, preparation, 0, preparation.length(), pad,
