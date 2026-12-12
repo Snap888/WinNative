@@ -56,6 +56,10 @@ jobs:
         working-directory: third_party/cross86
         run: cargo test -p runtime --lib
 
+      - name: Test Cross86 environment configuration parsing
+        working-directory: third_party/cross86
+        run: cargo test -p translator-config --lib
+
       # Exercise the ARM64EC Wine ABI helpers on a native AArch64 runner.
       # This is a host-side unit-test probe, not a Wine/Android runtime test.
       - name: Run ARM64EC frontend unit tests
