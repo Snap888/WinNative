@@ -82,6 +82,8 @@ Known limitation: the current fake-input, netshim, sysvshm, OEM Vulkan and Direc
 
 - ARM64EC remains a separate path: Wine is launched natively and Cross86 is selected through the Wine builtin-module registry setting, not through the Linux ELF loader.
 - Before changing the registry, the app inspects the actual prefix system32/ntdll.dll PE export table and requires ProcessPendingCrossProcessEmulatorWork, KiUserEmulationDispatcher and __wine_unix_call_dispatcher_arm64ec. A candidate-source check alone is not treated as runtime compatibility.
+- The ARM64EC package now installs `cross86-cache-service.exe` beside `cross86-arm64ec.dll`, validates its SHA-256, and marks it executable. The frontend's `ensure_service()` discovers the service from its own module directory; this enables its shared translated-code artifact cache. If the service is absent or fails to start, translation continues without the shared cache and logs the condition.
+- The service is verified as a native AArch64 PE32+ image in CI; it is not an ARM64EC guest DLL and must not be installed in the x86-64 Linux loader path.
 - Failed preflight restores the prior registry value and persists the rollback journal. FEXCore remains the default; the 32-bit WoW64 path is unchanged.
 
 ### Validation boundary
@@ -94,3 +96,7 @@ CI builds the Android APK and the upstream frontend artifacts. It does not execu
 The compatibility gate now checks The412Banner's actual Proton 11.0-2 ARM64EC source, rather than relying only on the earlier Proton 9 candidate tree. It checks both the v19 release commit `15543bb7c465081cd2e537a91bfe020f86f57400` and the current `proton_11.0-2` branch head `75b6aedf61358a6009c1c603e85c0069ab6bc563`. The inspected source contains the three required ntdll symbols and the `load_arm64ec_module()` registry lookup at `HKLM\\Software\\Microsoft\\Wow64\\amd64`, which resolves the selected DLL from prefix `C:\\windows\\system32`.
 
 This is a source-level compatibility check only. The app additionally checks the actual installed prefix `system32/ntdll.dll` exports at launch before applying the registry override. That binary preflight is the deciding gate for a user's installed Proton layer.
+
+### Architecture naming
+
+The WineInfo implementation in this branch recognizes `x86`, `x86_64`, and `arm64ec`; it does not define a separate `arm64es` ABI/frontend. The Cross86 Windows builtin path is specifically ARM64EC. If a Proton package is displayed as “ARM64ES” in a UI, its actual profile identifier and Wine prefix metadata must still resolve to `arm64ec` before this path is enabled; the label alone is not sufficient.
