@@ -1845,8 +1845,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     ImageFs imageFs = environment.getImageFs();
     File rootDir = imageFs.getRootDir();
 
-    // ARM64EC Cross86 changes a prefix-scoped Wine builtin module. Never continue
-    // silently with the old FEXCore module when the user explicitly requested Cross86.
+    // ARM64EC Cross86 changes prefix-scoped Wine builtin module selections. Never continue
+    // silently with the previous emulator when the user explicitly requested Cross86.
     if (wineInfo != null && wineInfo.isArm64EC() && (cross86Arm64ecPreflightFailed || cross86Wow64PreflightFailed)) {
       Log.e(TAG, "ARM64EC Cross86 was requested but a DLL/registry preflight failed; refusing to launch with a silent emulator fallback"
           + " arm64ecFailed=" + cross86Arm64ecPreflightFailed + " wow64Failed=" + cross86Wow64PreflightFailed);
@@ -1855,7 +1855,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
     SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
     boolean emulatorLogs = preferences.getBoolean("enable_emulator_logs", false);
-    boolean fexLogActive = wineInfo != null && wineInfo.isArm64EC() && !cross86Arm64ecActive && !cross86Wow64Active
+    boolean fexLogActive = wineInfo != null && wineInfo.isArm64EC() && !cross86Arm64ecActive
         && (container == null || !"wowbox64".equalsIgnoreCase(container.getEmulator()));
     boolean enableBox64Logs = emulatorLogs && !fexLogActive;
     boolean enableFexcoreLogs = emulatorLogs && fexLogActive;
