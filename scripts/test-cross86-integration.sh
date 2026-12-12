@@ -54,7 +54,7 @@ for path in sorted(glob.glob("app/src/main/res/values*/strings.xml")):
     if locale == "values":
         continue
     raw = open(path, encoding="utf-8").read()
-    if re.search(r"\\u2192", raw):
+    if "\\u2192" in raw:
         bad_unicode_escapes.append(locale)
     values = {e.attrib.get("name"): (e.text or "") for e in ET.parse(path).getroot()}
     if locale == "values-tr" and "→" not in values.get("retro_gpu_driver_hint", ""):
