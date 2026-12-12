@@ -2509,7 +2509,7 @@ Chemin installé :
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">Pilote GPU</string>
     <string name="retro_gpu_driver_system">Système (Par défaut)</string>
-    <string name="retro_gpu_driver_hint">Installez les pilotes Turnip dans Paramètres \u2192 Pilotes. Les mêmes pilotes fonctionnent pour les jeux PC et PS2.</string>
+    <string name="retro_gpu_driver_hint">Installez les pilotes Turnip dans Paramètres → Pilotes. Les mêmes pilotes fonctionnent pour les jeux PC et PS2.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">HDD PS2 (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Lecteur interne virtuel pour les jeux sur HDD comme Final Fantasy XI. Redémarre le jeu.</string>
