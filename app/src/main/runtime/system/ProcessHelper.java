@@ -3,6 +3,7 @@ package com.winlator.cmod.runtime.system;
 import android.os.Process;
 import android.util.Log;
 import com.winlator.cmod.shared.util.Callback;
+import com.winlator.cmod.runtime.display.ui.MangoHudView;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -350,6 +351,15 @@ public abstract class ProcessHelper {
       if (PRINT_DEBUG)
         Log.d("ProcessHelper", "Split command result: " + Arrays.toString(splitCommand));
       if (PRINT_DEBUG) Log.d("ProcessHelper", "Starting process...");
+      String cross86Backend = EnvironmentManager.getEnvVars().get("WINNATIVE_CROSS86_BACKEND");
+      boolean cross86Diagnostic = cross86Backend != null && cross86Backend.startsWith("cross86-");
+      String loaderElf = splitCommand.length > 0 ? describeElfMachine(new File(splitCommand[0])) : "UNKNOWN";
+      String guestElf = splitCommand.length > 1 ? describeElfMachine(new File(splitCommand[1])) : "UNKNOWN";
+      if (cross86Diagnostic) {
+        MangoHudView.setCross86RuntimeDiagnostics("BACKEND: " + cross86Backend + " | ELF: " + guestElf + " | PID: starting");
+        Log.i(TAG, "CROSS86_LAUNCH backend=" + cross86Backend + " loader_elf=" + loaderElf
+            + " guest_elf=" + guestElf + " pid=starting command=" + command);
+      }
       ProcessBuilder pb = new ProcessBuilder(splitCommand);
       pb.directory(workingDir);
       pb.environment().putAll(EnvironmentManager.getEnvVars());
@@ -414,13 +424,43 @@ public abstract class ProcessHelper {
       pid = pidField.getInt(process);
       pidField.setAccessible(false);
       if (PRINT_DEBUG) Log.d("ProcessHelper", "Process started with pid: " + pid);
+      if (cross86Diagnostic) {
+        Log.i(TAG, "CROSS86_STARTED backend=" + cross86Backend + " pid=" + pid
+            + " loader_elf=" + loaderElf + " guest_elf=" + guestElf);
+        MangoHudView.setCross86RuntimeDiagnostics("BACKEND: " + cross86Backend
+            + " | ELF: " + guestElf + " | PID: " + pid);
+      }
 
       if (terminationCallback != null) createWaitForThread(process, terminationCallback);
 
     } catch (Exception e) {
       Log.e("ProcessHelper", "Error executing command: " + command, e);
+      String failedBackend = EnvironmentManager.getEnvVars().get("WINNATIVE_CROSS86_BACKEND");
+      if (failedBackend != null && failedBackend.startsWith("cross86-")) {
+        Log.e(TAG, "CROSS86_LOAD_ERROR backend=" + failedBackend + " error=" + e.getClass().getSimpleName()
+            + ": " + e.getMessage());
+        MangoHudView.setCross86RuntimeDiagnostics("LOAD ERROR: " + e.getClass().getSimpleName()
+            + " " + String.valueOf(e.getMessage()));
+      }
     }
     return pid;
+  }
+
+  private static String describeElfMachine(File file) {
+    if (file == null || !file.isFile()) return "UNKNOWN";
+    try (FileInputStream input = new FileInputStream(file)) {
+      byte[] header = new byte[20];
+      if (input.read(header) != header.length || header[0] != 0x7f || header[1] != 'E'
+          || header[2] != 'L' || header[3] != 'F') return "NOT_ELF";
+      int elfClass = header[4] & 0xff;
+      int data = header[5] & 0xff;
+      if (data != 1) return "ELF_ENDIAN_" + data;
+      int machine = (header[18] & 0xff) | ((header[19] & 0xff) << 8);
+      String machineName = machine == 62 ? "x86-64" : machine == 183 ? "AArch64" : "machine-" + machine;
+      return "ELF" + (elfClass == 2 ? "64" : elfClass == 1 ? "32" : "?") + "/" + machineName + "(" + machine + ")";
+    } catch (Exception error) {
+      return "UNKNOWN(" + error.getClass().getSimpleName() + ")";
+    }
   }
 
   /** Wine debug log target in the app's own files dir so it works on every (rebranded) flavor; null if no app context. */
