@@ -11,6 +11,11 @@ grep -Fq 'basename.equals("wineboot")' "$launcher"
 grep -Fq 'basename.equals("wineserver")' "$launcher"
 grep -Fq 'Cross86 could not resolve a native x86-64 Wine executable' "$launcher"
 grep -Fq 'CROSS86_REGISTRY_KEY = "Software\\Microsoft\\Wow64\\amd64"' "$launcher"
+grep -Fq 'CROSS86_WOW64_DLL_NAME = "cross86-wow64.dll"' "$launcher"
+grep -Fq 'CROSS86_WOW64_REGISTRY_KEY = "Software\\Microsoft\\Wow64\\x86"' "$launcher"
+grep -Fq 'configureCross86Wow64Backend(system32dir, cross86Wow64Requested)' "$launcher"
+grep -Fq 'cross86Wow64PreflightFailed' "$launcher"
+grep -Fq 'cross86Wow64Enabled' "$launcher"
 grep -Fq 'hasPeExport(ntdll, symbol)' "$launcher"
 # PE/COFF integers must be decoded little-endian (RandomAccessFile defaults to big-endian).
 grep -Fq 'readPeU16(file, 0)' "$launcher"
@@ -29,6 +34,11 @@ grep -Fq 'CROSS86_SHARED_CODE_CACHE", "0"' "$launcher"
 grep -Fq 'replaceCross86Asset(staged, dll)' "$launcher"
 grep -Fq 'replaceCross86Asset(staged, service)' "$launcher"
 grep -Fq 'replaceCross86Asset(staged, loader)' "$launcher"
+
+# The game shortcut exposes independent 64-bit and 32-bit Cross86 switches.
+grep -Fq 'cross86Wow64Enabled' app/src/main/feature/library/GameSettings.kt
+grep -Fq 'container_cross86_enable_x86' app/src/main/feature/library/GameSettings.kt
+grep -Fq 'cross86-wow64.dll' app/src/main/feature/shortcuts/ShortcutSettingsComposeDialog.kt
 
 # Launch-time diagnostics must report backend, both ELF identities, PID and failures.
 grep -Fq 'CROSS86_LAUNCH backend=' "$process"
