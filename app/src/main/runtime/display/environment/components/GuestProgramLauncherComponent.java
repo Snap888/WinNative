@@ -1669,6 +1669,13 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     addBox64EnvVars(envVars, enableBox64Logs);
     envVars.putAll(FEXCorePresetManager.getEnvVars(context, fexcorePreset));
 
+    if (cross86Arm64ecActive) {
+      // ARM64EC defaults to no shared artifact cache. The cache service is staged beside
+      // cross86-arm64ec.dll, so opt into it only for the explicit Cross86 backend.
+      envVars.put("CROSS86_SHARED_CODE_CACHE", "1");
+      Log.i(TAG, "Cross86 ARM64EC shared translated-code cache requested");
+    }
+
     if (cross86Arm64ecActive && emulatorLogs) {
       // Capture Wine module-loader and exception diagnostics for the Cross86 builtin DLL.
       envVars.put("WINEDEBUG", "+loaddll,+seh,+tid");
