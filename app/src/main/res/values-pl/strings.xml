@@ -2513,7 +2513,7 @@ Zainstalowana ścieżka:
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">Sterownik GPU</string>
     <string name="retro_gpu_driver_system">System (Domyślny)</string>
-    <string name="retro_gpu_driver_hint">Zainstaluj sterowniki Turnip w Ustawienia \u2192 Sterowniki. Te same sterowniki działają zarówno w grach PC, jak i PS2.</string>
+    <string name="retro_gpu_driver_hint">Zainstaluj sterowniki Turnip w Ustawienia → Sterowniki. Te same sterowniki działają zarówno w grach PC, jak i PS2.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">HDD PS2 (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Wirtualny dysk wewnętrzny dla gier opartych na HDD, takich jak Final Fantasy XI. Uruchamia grę ponownie.</string>
