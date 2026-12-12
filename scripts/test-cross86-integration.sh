@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+launcher="app/src/main/runtime/display/environment/components/GuestProgramLauncherComponent.java"
+process="app/src/main/runtime/system/ProcessHelper.java"
+hud="app/src/main/runtime/display/ui/MangoHudView.java"
+
+# x86-64 Linux frontend must never be selected for an ARM64EC prefix.
+grep -Fq 'if (wineInfo != null && wineInfo.isArm64EC()) return false;' "$launcher"
+grep -Fq 'basename.equals("wineboot")' "$launcher"
+grep -Fq 'basename.equals("wineserver")' "$launcher"
+grep -Fq 'Cross86 could not resolve a native x86-64 Wine executable' "$launcher"
+grep -Fq 'CROSS86_REGISTRY_KEY = "Software\\Microsoft\\Wow64\\amd64"' "$launcher"
+grep -Fq 'hasPeExport(ntdll, symbol)' "$launcher"
+grep -Fq 'restoreCross86Registry(registryFile)' "$launcher"
+grep -Fq 'cross86Arm64ecActive' "$launcher"
+
+# Launch-time diagnostics must report backend, both ELF identities, PID and failures.
+grep -Fq 'CROSS86_LAUNCH backend=' "$process"
+grep -Fq 'CROSS86_STARTED backend=' "$process"
+grep -Fq 'CROSS86_LOAD_ERROR backend=' "$process"
+grep -Fq 'describeElfMachine' "$process"
+grep -Fq 'setCross86RuntimeDiagnostics' "$hud"
+
+python3 - <<'PY'
+import glob
+import os
+import xml.etree.ElementTree as ET
+
+required = {
+    "container_config_emulator_wine_hint",
+    "container_cross86_title",
+    "container_cross86_enable",
+    "container_cross86_unavailable",
+}
+base_path = "app/src/main/res/values/strings.xml"
+base = {e.attrib.get("name"): (e.text or "") for e in ET.parse(base_path).getroot()}
+english_hint = base["container_config_emulator_wine_hint"]
+localized = 0
+for path in sorted(glob.glob("app/src/main/res/values*/strings.xml")):
+    locale = os.path.basename(os.path.dirname(path))
+    if locale == "values":
+        continue
+    values = {e.attrib.get("name"): (e.text or "") for e in ET.parse(path).getroot()}
+    missing = required - values.keys()
+    if missing:
+        raise SystemExit(f"{locale}: missing Cross86 strings: {sorted(missing)}")
+    if values["container_config_emulator_wine_hint"] == english_hint:
+        raise SystemExit(f"{locale}: Cross86 Wine hint is still English")
+    localized += 1
+if localized < 20:
+    raise SystemExit(f"Expected all locale packages; only checked {localized}")
+print(f"Cross86 architecture and localization checks passed ({localized} locale packages)")
+PY
