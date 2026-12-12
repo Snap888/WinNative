@@ -466,9 +466,7 @@ class ContainerSettingsComposeDialog @JvmOverloads constructor(
         state.fullscreenStretched.value = c?.isFullscreenStretched() ?: false
         state.useUnixLibs.value = c?.isUseUnixLibs() ?: true
         state.cross86Enabled.value = c?.getExtra("cross86Enabled") == "1"
-        state.cross86Available.value = try {
-            context.assets.open("cross86/cross86-arm64ec.dll").use { true }
-        } catch (_: Exception) { false }
+        state.cross86Available.value = hasBundledCross86Payload()
 
         // Steam fields are shortcut-only in the UI; leave any existing steam
         // state on the container untouched — saveSettings() skips them.
@@ -1060,6 +1058,16 @@ class ContainerSettingsComposeDialog @JvmOverloads constructor(
                 )
             }
         }
+    }
+
+    private fun hasBundledCross86Payload(): Boolean = try {
+        context.assets.open("cross86/cross86-arm64ec.dll").use { }
+        context.assets.open("cross86/cross86-arm64ec.dll.sha256").use { }
+        context.assets.open("cross86/cross86-cache-service.exe").use { }
+        context.assets.open("cross86/cross86-cache-service.exe.sha256").use { }
+        true
+    } catch (_: Exception) {
+        false
     }
 
     private fun resolveSelectedWineVersionIdentifier(): String {
