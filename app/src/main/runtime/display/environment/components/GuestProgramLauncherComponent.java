@@ -64,6 +64,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   private boolean fexUnixLibsActive = false;
   private boolean cross86Arm64ecPreflightFailed = false;
   private boolean cross86Arm64ecActive = false;
+  private boolean cross86Wow64PreflightFailed = false;
+  private boolean cross86Wow64Active = false;
   private boolean cross86CacheServiceReady = false;
 
   // The session runs through winewayland.drv into the embedded compositor instead of the X server.
@@ -733,11 +735,13 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     boolean arm64ecWine = wineInfo != null && wineInfo.isArm64EC();
     boolean storedCross86Requested = "1".equals(container.getExtra("cross86Enabled"));
     boolean cross86Requested = arm64ecWine && storedCross86Requested;
+    boolean cross86Wow64Requested = arm64ecWine && "1".equals(container.getExtra("cross86Wow64Enabled"));
     if (shortcut != null && arm64ecWine) {
-      cross86Requested = "1".equals(
-          shortcut.getSettingExtra("cross86Enabled", cross86Requested ? "1" : "0"));
-    } else if (!arm64ecWine && storedCross86Requested) {
-      Log.w(TAG, "Ignoring stale ARM64EC Cross86 setting for a non-ARM64EC Wine runtime");
+      // Explicit per-game choices must not be masked by use_container_defaults.
+      cross86Requested = "1".equals(shortcut.getExtra("cross86Enabled", cross86Requested ? "1" : "0"));
+      cross86Wow64Requested = "1".equals(shortcut.getExtra("cross86Wow64Enabled", cross86Wow64Requested ? "1" : "0"));
+    } else if (!arm64ecWine && (storedCross86Requested || cross86Wow64Requested)) {
+      Log.w(TAG, "Ignoring stale ARM64EC Cross86 settings for a non-ARM64EC Wine runtime");
     }
     boolean cross86StateWasApplied = "1".equals(container.getExtra("cross86Applied"))
         || !container.getExtra("cross86PreviousModule", "").isEmpty();
@@ -747,6 +751,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     cross86Arm64ecActive = cross86Requested && cross86Prepared;
     cross86Arm64ecPreflightFailed = (cross86Requested && !cross86Prepared)
         || (!cross86Requested && cross86StateWasApplied && cross86StateStillApplied);
+    boolean cross86Wow64StateWasApplied = "1".equals(container.getExtra("cross86Wow64Applied"))
+        || !container.getExtra("cross86PreviousWow64Module", "").isEmpty();
+    boolean cross86Wow64Prepared = configureCross86Wow64Backend(system32dir, cross86Wow64Requested);
+    boolean cross86Wow64StateStillApplied = "1".equals(container.getExtra("cross86Wow64Applied"))
+        || !container.getExtra("cross86PreviousWow64Module", "").isEmpty();
+    cross86Wow64Active = cross86Wow64Requested && cross86Wow64Prepared;
+    cross86Wow64PreflightFailed = (cross86Wow64Requested && !cross86Wow64Prepared)
+        || (!cross86Wow64Requested && cross86Wow64StateWasApplied && cross86Wow64StateStillApplied);
     boolean cross86LinuxRequested = isCross86LinuxSelected();
     File cross86LinuxLoader = cross86LinuxRequested
         ? ensureCross86LinuxLoader(environment.getContext(), environment.getImageFs().getRootDir())
@@ -755,16 +767,20 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     MangoHudView.setCross86LinuxDiagnostics(cross86LinuxRequested, cross86LinuxLoader != null);
     Log.i(TAG, "Cross86 diagnostics: arm64ecRequested=" + cross86Requested
         + " arm64ecPrepared=" + cross86Prepared
+        + " wow64Requested=" + cross86Wow64Requested
+        + " wow64Prepared=" + cross86Wow64Prepared
         + " linuxRequested=" + cross86LinuxRequested
         + " linuxLoaderPrepared=" + (cross86LinuxLoader != null)
         + " loader=UNKNOWN translation=UNKNOWN");
-    if (cross86Prepared) containerDataChanged = true;
+    if (cross86Prepared || cross86Wow64Prepared) containerDataChanged = true;
     if (containerDataChanged) container.saveData();
   }
 
   private static final String CROSS86_DLL_NAME = "cross86-arm64ec.dll";
+  private static final String CROSS86_WOW64_DLL_NAME = "cross86-wow64.dll";
   private static final String CROSS86_CACHE_SERVICE_NAME = "cross86-cache-service.exe";
   private static final String CROSS86_REGISTRY_KEY = "Software\\Microsoft\\Wow64\\amd64";
+  private static final String CROSS86_WOW64_REGISTRY_KEY = "Software\\Microsoft\\Wow64\\x86";
   private static final String CROSS86_BACKUP_ABSENT = "__WINNATIVE_ABSENT__";
 
   /**
@@ -795,6 +811,86 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     if (hadPrevious && backup.exists() && !backup.delete()) {
       Log.w(TAG, "Installed Cross86 payload but could not remove backup: " + backup);
     }
+  }
+
+  private boolean configureCross86Wow64Backend(File system32dir, boolean requested) {
+    boolean applied = "1".equals(container.getExtra("cross86Wow64Applied"));
+    String savedPrevious = container.getExtra("cross86PreviousWow64Module", "");
+    File prefixDir = new File(environment.getImageFs().getRootDir(), "home/xuser/.wine");
+    File registryFile = new File(prefixDir, "system.reg");
+    if (!requested) {
+      if (!applied && savedPrevious.isEmpty()) return false;
+      return restoreCross86Wow64Registry(registryFile);
+    }
+    File dll = new File(system32dir, CROSS86_WOW64_DLL_NAME);
+    try {
+      String expectedHash;
+      try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+          environment.getContext().getAssets().open("cross86/" + CROSS86_WOW64_DLL_NAME + ".sha256"),
+          java.nio.charset.StandardCharsets.US_ASCII))) {
+        expectedHash = reader.readLine();
+      }
+      if (expectedHash == null || !expectedHash.trim().matches("(?i)[0-9a-f]{64}"))
+        throw new IOException("Invalid Cross86 WoW64 SHA-256 manifest");
+      expectedHash = expectedHash.trim().toLowerCase(java.util.Locale.ROOT);
+      if (!dll.isFile() || !expectedHash.equals(sha256(dll))) {
+        if (!system32dir.isDirectory() && !system32dir.mkdirs())
+          throw new IOException("Unable to create Wine system32 directory for Cross86 WoW64");
+        File staged = new File(system32dir, CROSS86_WOW64_DLL_NAME + ".part");
+        staged.delete();
+        try (InputStream input = environment.getContext().getAssets().open("cross86/" + CROSS86_WOW64_DLL_NAME);
+             java.io.FileOutputStream output = new java.io.FileOutputStream(staged)) {
+          byte[] buffer = new byte[64 * 1024];
+          int read;
+          while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+          output.getFD().sync();
+        }
+        if (staged.length() < 256 * 1024 || !expectedHash.equals(sha256(staged))) {
+          staged.delete();
+          throw new IOException("Cross86 WoW64 DLL failed size/SHA-256 validation");
+        }
+        replaceCross86Asset(staged, dll);
+      }
+      if (!registryFile.isFile()) throw new IOException("Wine system.reg is missing; refusing to change x86 emulator selection");
+      try (WineRegistryEditor registry = new WineRegistryEditor(registryFile)) {
+        String previous = registry.getStringValue(CROSS86_WOW64_REGISTRY_KEY, null, null);
+        if (!applied && savedPrevious.isEmpty()) {
+          container.putExtra("cross86PreviousWow64Module", previous == null ? CROSS86_BACKUP_ABSENT : previous);
+          container.saveData();
+        }
+        registry.setStringValue(CROSS86_WOW64_REGISTRY_KEY, null, CROSS86_WOW64_DLL_NAME);
+        String selected = registry.getStringValue(CROSS86_WOW64_REGISTRY_KEY, null, null);
+        if (!CROSS86_WOW64_DLL_NAME.equalsIgnoreCase(selected))
+          throw new IOException("Wine registry did not retain the Cross86 x86 emulator override");
+      }
+      container.putExtra("cross86Wow64Applied", "1");
+      Log.i(TAG, "Cross86 WoW64 backend enabled for 32-bit x86 processes: " + dll.getAbsolutePath());
+      return true;
+    } catch (Throwable error) {
+      Log.e(TAG, "Cross86 WoW64 preflight failed; leaving previous x86 emulator selected", error);
+      restoreCross86Wow64Registry(registryFile);
+      return false;
+    }
+  }
+
+  private boolean restoreCross86Wow64Registry(File registryFile) {
+    String backup = container.getExtra("cross86PreviousWow64Module", "");
+    boolean applied = "1".equals(container.getExtra("cross86Wow64Applied"));
+    if (!applied && backup.isEmpty()) return false;
+    if (!registryFile.isFile()) return false;
+    try (WineRegistryEditor registry = new WineRegistryEditor(registryFile)) {
+      if (backup.isEmpty() || CROSS86_BACKUP_ABSENT.equals(backup))
+        registry.removeValue(CROSS86_WOW64_REGISTRY_KEY, null);
+      else registry.setStringValue(CROSS86_WOW64_REGISTRY_KEY, null, backup);
+    } catch (Throwable error) {
+      Log.e(TAG, "Failed to restore previous x86 WoW64 emulator selection", error);
+      return false;
+    }
+    container.putExtra("cross86Wow64Applied", null);
+    container.putExtra("cross86PreviousWow64Module", null);
+    container.saveData();
+    Log.i(TAG, "Restored previous Wine x86 WoW64 emulator selection");
+    return true;
   }
 
   private boolean configureCross86Backend(File system32dir, boolean requested) {
@@ -1712,8 +1808,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
     // ARM64EC Cross86 changes a prefix-scoped Wine builtin module. Never continue
     // silently with the old FEXCore module when the user explicitly requested Cross86.
-    if (wineInfo != null && wineInfo.isArm64EC() && cross86Arm64ecPreflightFailed) {
-      Log.e(TAG, "ARM64EC Cross86 was requested but its DLL/ntdll/registry preflight failed; refusing to launch with FEXCore fallback");
+    if (wineInfo != null && wineInfo.isArm64EC() && (cross86Arm64ecPreflightFailed || cross86Wow64PreflightFailed)) {
+      Log.e(TAG, "ARM64EC Cross86 was requested but a DLL/registry preflight failed; refusing to launch with a silent emulator fallback"
+          + " arm64ecFailed=" + cross86Arm64ecPreflightFailed + " wow64Failed=" + cross86Wow64PreflightFailed);
       return -1;
     }
 
@@ -1811,7 +1908,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
     String winePath = imageFs.getWinePath() + "/bin";
     boolean cross86LinuxRequested = isCross86LinuxSelected();
-    envVars.put("WINNATIVE_CROSS86_BACKEND", cross86Arm64ecActive ? "cross86-arm64ec"
+    envVars.put("WINNATIVE_CROSS86_BACKEND", cross86Arm64ecActive && cross86Wow64Active ? "cross86-arm64ec+wow64"
+        : cross86Arm64ecActive ? "cross86-arm64ec"
+        : cross86Wow64Active ? "cross86-wow64"
         : cross86LinuxRequested ? "cross86-linux-x86_64"
         : wineInfo != null && wineInfo.isArm64EC() ? "fexcore-arm64ec" : "box64");
     File cross86LinuxLoader = cross86LinuxRequested ? ensureCross86LinuxLoader(context, rootDir) : null;
