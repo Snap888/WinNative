@@ -36,7 +36,6 @@ grep -Fq 'setCross86RuntimeDiagnostics' "$hud"
 python3 - <<'PY'
 import glob
 import os
-import re
 import xml.etree.ElementTree as ET
 
 required = {
@@ -58,6 +57,8 @@ for path in sorted(glob.glob("app/src/main/res/values*/strings.xml")):
     if re.search(r"\\u2192", raw):
         bad_unicode_escapes.append(locale)
     values = {e.attrib.get("name"): (e.text or "") for e in ET.parse(path).getroot()}
+    if locale == "values-tr" and "→" not in values.get("retro_gpu_driver_hint", ""):
+        raise SystemExit("values-tr: expected literal Unicode arrow in retro_gpu_driver_hint")
     missing = required - values.keys()
     if missing:
         raise SystemExit(f"{locale}: missing Cross86 strings: {sorted(missing)}")
