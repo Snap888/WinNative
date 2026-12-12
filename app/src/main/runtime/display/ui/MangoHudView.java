@@ -74,6 +74,8 @@ public class MangoHudView extends View {
   // App-side preflight only; native loader/translation state remains UNKNOWN.
   private static volatile boolean cross86Requested;
   private static volatile boolean cross86Prepared;
+  private static volatile boolean cross86Wow64Requested;
+  private static volatile boolean cross86Wow64Prepared;
   private static volatile boolean cross86LinuxRequested;
   private static volatile boolean cross86LinuxPrepared;
   private static volatile boolean cross86LinuxActive;
@@ -85,8 +87,15 @@ public class MangoHudView extends View {
   }
 
   public static void setCross86Diagnostics(boolean requested, boolean prepared) {
-    cross86Requested = requested;
-    cross86Prepared = requested && prepared;
+    setCross86Diagnostics(requested, prepared, false, false);
+  }
+
+  public static void setCross86Diagnostics(boolean x64Requested, boolean x64Prepared,
+      boolean x86Requested, boolean x86Prepared) {
+    cross86Requested = x64Requested;
+    cross86Prepared = x64Requested && x64Prepared;
+    cross86Wow64Requested = x86Requested;
+    cross86Wow64Prepared = x86Requested && x86Prepared;
   }
 
   public static void setCross86LinuxDiagnostics(boolean requested, boolean prepared) {
@@ -1286,7 +1295,7 @@ public class MangoHudView extends View {
     }
     if (elements[EL_CLOCK]) smallRows++;
     if (elements[EL_THROTTLE] && throttleStatus > 0) smallRows++;
-    if (cross86Requested || cross86LinuxRequested) {
+    if (cross86Requested || cross86Wow64Requested || cross86LinuxRequested) {
       smallRows += 2;
       w = Math.max(w, smallCharW * 46f);
     }
@@ -1418,7 +1427,7 @@ public class MangoHudView extends View {
         drawOutlinedSmall(canvas, text, 0, text.length(), pad, y + smallBaseline, color);
         y += smallRowH;
       }
-      if (cross86Requested || cross86LinuxRequested) {
+      if (cross86Requested || cross86Wow64Requested || cross86LinuxRequested) {
         String preparation;
         String runtime;
         boolean prepared;
@@ -1431,11 +1440,13 @@ public class MangoHudView extends View {
               ? cross86RuntimeStatus
               : "BACKEND: NOT ACTIVE | ELF: UNKNOWN | PID: --";
         } else {
-          prepared = cross86Prepared;
-          preparation = prepared
-              ? "Cross86: PREPARED | DLL+SHA256: OK | REGISTRY: OK"
-              : "Cross86: PREFLIGHT FAILED";
-          runtime = cross86Prepared ? cross86RuntimeStatus : "LOADER: NOT READY | PID: --";
+          boolean x64Ok = !cross86Requested || cross86Prepared;
+          boolean x86Ok = !cross86Wow64Requested || cross86Wow64Prepared;
+          prepared = x64Ok && x86Ok;
+          String x64State = !cross86Requested ? "OFF" : cross86Prepared ? "READY" : "FAILED";
+          String x86State = !cross86Wow64Requested ? "OFF" : cross86Wow64Prepared ? "READY" : "FAILED";
+          preparation = "Cross86: x64 " + x64State + " | x86 " + x86State;
+          runtime = prepared ? cross86RuntimeStatus : "LOADER: NOT READY | PID: --";
         }
         int diagnosticColor = prepared ? C_GPU : C_THROTTLE_HOT;
         drawOutlinedSmall(canvas, preparation, 0, preparation.length(), pad,
