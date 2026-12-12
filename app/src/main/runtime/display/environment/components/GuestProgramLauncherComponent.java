@@ -63,6 +63,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   private Runnable preUnpackCallback;
   private boolean fexUnixLibsActive = false;
   private boolean cross86Arm64ecPreflightFailed = false;
+  private boolean cross86Arm64ecActive = false;
 
   // The session runs through winewayland.drv into the embedded compositor instead of the X server.
   private boolean waylandMode = false;
@@ -699,6 +700,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     boolean cross86Prepared = configureCross86Backend(system32dir, cross86Requested);
     boolean cross86StateStillApplied = "1".equals(container.getExtra("cross86Applied"))
         || !container.getExtra("cross86PreviousModule", "").isEmpty();
+    cross86Arm64ecActive = cross86Requested && cross86Prepared;
     cross86Arm64ecPreflightFailed = (cross86Requested && !cross86Prepared)
         || (!cross86Requested && cross86StateWasApplied && cross86StateStillApplied);
     boolean cross86LinuxRequested = isCross86LinuxSelected();
@@ -1595,7 +1597,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
     SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
     boolean emulatorLogs = preferences.getBoolean("enable_emulator_logs", false);
-    boolean fexLogActive = wineInfo != null && wineInfo.isArm64EC()
+    boolean fexLogActive = wineInfo != null && wineInfo.isArm64EC() && !cross86Arm64ecActive
         && (container == null || !"wowbox64".equalsIgnoreCase(container.getEmulator()));
     boolean enableBox64Logs = emulatorLogs && !fexLogActive;
     boolean enableFexcoreLogs = emulatorLogs && fexLogActive;
@@ -1673,6 +1675,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
     String winePath = imageFs.getWinePath() + "/bin";
     boolean cross86LinuxRequested = isCross86LinuxSelected();
+    envVars.put("WINNATIVE_CROSS86_BACKEND", cross86Arm64ecActive ? "cross86-arm64ec"
+        : cross86LinuxRequested ? "cross86-linux-x86_64"
+        : wineInfo != null && wineInfo.isArm64EC() ? "fexcore-arm64ec" : "box64");
     File cross86LinuxLoader = cross86LinuxRequested ? ensureCross86LinuxLoader(context, rootDir) : null;
     File cross86WineBinary = cross86LinuxRequested ? resolveCross86WineBinary(new File(winePath)) : null;
     if (cross86LinuxRequested && (cross86LinuxLoader == null || cross86WineBinary == null)) {
