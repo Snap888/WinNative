@@ -1107,10 +1107,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         Log.e(TAG, "Cross86 could not create x86-64 multiarch compatibility directory: " + multiarchRoot);
         return false;
       }
-      String target = new File(rootDir, "usr/lib/x86_64-linux-gnu").isDirectory()
-          ? "../lib/x86_64-linux-gnu" : "../../lib/x86_64-linux-gnu";
-      ensureCross86MultiarchLink(new File(multiarchRoot, "lib"), target);
-      ensureCross86MultiarchLink(new File(multiarchRoot, "lib64"), target);
+      File[] libraryCandidates = new File[] {
+          new File(rootDir, "usr/lib/x86_64-linux-gnu"),
+          new File(rootDir, "lib/x86_64-linux-gnu"),
+          protonRoot == null ? null : new File(protonRoot, "lib"),
+          protonRoot == null ? null : new File(protonRoot, "lib64")
+      };
+      ensureCross86MultiarchLink(new File(multiarchRoot, "lib"), multiarchRoot, libraryCandidates);
+      ensureCross86MultiarchLink(new File(multiarchRoot, "lib64"), multiarchRoot, libraryCandidates);
     } catch (Exception error) {
       Log.e(TAG, "Cross86 could not prepare x86-64 multiarch library aliases", error);
       return false;
@@ -1161,9 +1165,21 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     return librariesReady;
   }
 
-  private static void ensureCross86MultiarchLink(File link, String target) throws Exception {
-    if (java.nio.file.Files.isSymbolicLink(link.toPath()) || link.exists()) return;
-    android.system.Os.symlink(target, link.getAbsolutePath());
+  private static void ensureCross86MultiarchLink(File link, File linkDirectory, File[] candidates) throws Exception {
+    if (link.exists() && link.isDirectory()) return;
+    if (java.nio.file.Files.isSymbolicLink(link.toPath())) {
+      if (link.exists()) return;
+      java.nio.file.Files.deleteIfExists(link.toPath());
+    } else if (link.exists()) {
+      return;
+    }
+    for (File candidate : candidates) {
+      if (candidate == null || !candidate.isDirectory() || !containsX86_64Elf(candidate)) continue;
+      String relativeTarget = linkDirectory.toPath().relativize(candidate.toPath()).toString();
+      android.system.Os.symlink(relativeTarget, link.getAbsolutePath());
+      Log.i(TAG, "Cross86 multiarch alias " + link + " -> " + relativeTarget);
+      return;
+    }
   }
 
   private static void addExistingGuestLibraryPath(java.util.List<String> paths, File rootDir, File directory) {
