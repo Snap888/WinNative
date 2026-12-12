@@ -75,13 +75,9 @@ The experimental backend identifier `cross86` remains for the x86-64 Linux-loade
 
 The WinNative content manager currently has explicit content types only for Wine, Proton, graphics drivers, Box64, WoWBox64 and FEXCore. The eventual isolated implementation therefore needs a dedicated cross86 content profile (or a deliberately versioned extension of the ARM64EC Proton package), with trusted-file validation and install/remove semantics. It must not reuse FEXCore's trusted-file list or overwrite its DLLs.
 
-Recommended implementation sequence once the Proton ABI audit is complete:
+Initial implementation plan (superseded by the current branch):
 
-1. Add a cross86 content profile for the ARM64EC builtin module and optional cache service; validate architecture, builtin marker, required ntdll imports and package checksum before extraction.
-2. Add an ARM64EC-only backend field with explicit values `fexcore` and `cross86`; update `Container.normalizeEmulatorFieldsForArch()` and shortcut overrides without changing x86_64 normalization.
-3. In `GuestProgramLauncherComponent.extractEmulatorsDlls()`, provision cross86 separately from FEXCore, retain the existing 32-bit FEXCore/WoWBox64 selection, and place the ARM64EC builtin DLL in prefix `system32`, as the inspected Proton `load_arm64ec_module()` explicitly resolves `C:\\windows\\system32\\` plus the `HKLM\\Software\\Microsoft\\Wow64\\amd64` value.
-4. Add a launch-time capability/ABI check and a rollback path that restores the previous FEXCore configuration if cross86 initialization fails. Keep the shared cache service disabled by default for the first smoke test.
-5. Only then expose the setting in the ARM64EC container UI and add localized strings for every shipped locale.
+The first plan called for a dedicated Cross86 content profile and a single ARM64EC switch. The current implementation instead builds and packages both frontends in CI, embeds their DLLs and SHA-256 manifests as APK assets, and exposes two independent per-game shortcut switches. It uses separate Wine registry journals for `Wow64\\amd64` and `Wow64\\x86`, with rollback and prefix-maintenance handling.
 
 
 The Windows frontends are Wine-side PE modules. They are not Android JNI libraries and must never be copied into `jniLibs`.
@@ -90,13 +86,13 @@ The Linux loader is not a substitute for Windows PE execution. Windows games req
 
 ## Required next engineering steps
 
-1. Unpack and inspect the bundled `proton-9.0-arm64ec.txz` runtime and prefix pattern; identify the exact Wine/Proton source revision and the location/registration path for Wine builtin modules. Distinguish this runtime from the default `proton-9.0-x86_64`.
-2. Build a symbol/import/ABI compatibility report for `cross86-wow64.dll` and `cross86-arm64ec.dll` against that ARM64EC Wine build, including required ntdll patches and CPU-emulator loader registration.
-3. Establish a minimal ARM64EC Wine prefix test with a trivial x86-64 PE console program; validate CPU backend initialization, one guest thread, exception/context handling, memory notifications and clean shutdown. Compare the exact contract currently used by FEXCore.
-4. Compile the reusable `runtime`, `backend-aarch64` and `translator-config` crates for `aarch64-linux-android` as an initial portability probe. This does not compile the Linux frontend or prove runtime compatibility.
-5. Separately create an Android-specific host-call layer for the Linux frontend. Keep Linux-only process-launch code separate from reusable translator/runtime components.
-6. Cross-compile the Android layer for `aarch64-linux-android`, then run on Android 15. Compile success alone is insufficient: run syscall/JIT/thread/signal smoke tests on-device.
-7. Only after those tests pass, add an experimental `cross86` alternative for the ARM64EC 64-bit backend, retain FEXCore fallback, and leave standard x86_64/Box64 containers unchanged.
+1. Complete CI for the latest branch head, including both Windows frontend package checks, all-locale contract tests and the Android APK build.
+2. Verify both bundled PE modules against the exact Proton 11.0-2 ARM64EC runtime: ARM64X x86-64 frontend and AArch64 WoW64 x86 frontend, including imports/exports and Wine builtin registration.
+3. On Android 15, launch a known-good 64-bit x86-64 PE with only the ARM64EC Cross86 switch enabled; verify the `amd64` registry selection and runtime log.
+4. Launch a known-good 32-bit x86 PE with only the WoW64 Cross86 switch enabled; verify the `x86` registry selection and runtime log.
+5. Enable both switches and verify mixed x86/x86-64 process launches, clean exit, prefix-update behavior and independent registry rollback.
+6. Keep the shared code cache disabled until its service lifecycle and handshake are separately validated on the device.
+7. Compare performance and stability against FEXCore for both guest architectures. A successful APK build or source ABI gate is not a substitute for these on-device tests.
 
 ## Acceptance criteria
 
