@@ -801,7 +801,9 @@ class ShortcutSettingsComposeDialog private constructor(
         state.isArm64EC.value = isArm64EC
         state.cross86Available.value = isArm64EC && hasBundledCross86Payload()
         state.cross86Enabled.value =
-            "1" == getShortcutSetting("cross86Enabled", container.getExtra("cross86Enabled", "0"))
+            "1" == shortcut.getExtra("cross86Enabled", container.getExtra("cross86Enabled", "0"))
+        state.cross86Wow64Enabled.value =
+            "1" == shortcut.getExtra("cross86Wow64Enabled", container.getExtra("cross86Wow64Enabled", "0"))
         state.wineVersionDisplay.value = formatWineVersionDisplay(wineInfo)
 
         rebuildEmulatorLists()
