@@ -273,9 +273,20 @@ jobs:
         run: |
           bash scripts/check-cross86-wine-abi.sh third_party/cross86 third_party/proton-wine-11.0-2-latest
 
+  integration-contract-tests:
+    name: Cross86 architecture and localization contract tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout WinNative
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify architecture isolation and all locale packages
+        run: bash scripts/test-cross86-integration.sh
+
   android-test-apk:
     name: Build WinNative Cross86 test APK
-    needs: [wine-frontends, linux-arm64, wine-abi-source-gate]
+    needs: [wine-frontends, linux-arm64, wine-abi-source-gate, integration-contract-tests]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout WinNative
