@@ -2508,7 +2508,7 @@
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">GPU 드라이버</string>
     <string name="retro_gpu_driver_system">시스템(기본값)</string>
-    <string name="retro_gpu_driver_hint">설정 \u2192 드라이버에서 Turnip 드라이버를 설치하세요. 동일한 드라이버가 PC와 PS2 게임 모두에서 작동합니다.</string>
+    <string name="retro_gpu_driver_hint">설정 → 드라이버에서 Turnip 드라이버를 설치하세요. 동일한 드라이버가 PC와 PS2 게임 모두에서 작동합니다.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">PS2 HDD (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Final Fantasy XI 같은 HDD 기반 게임용 가상 내장 드라이브. 게임을 다시 시작합니다.</string>
