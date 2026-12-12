@@ -69,9 +69,9 @@ These are hard runtime compatibility gates, not packaging details. The exact Pro
 
 
 
-Therefore there are two distinct experimental targets: **Cross86 Linux frontend for standard x86-64 Proton**, and **Cross86 ARM64EC builtin frontend as an alternative to FEXCore inside an ARM64EC Wine prefix**. The first is not a Wine builtin DLL; the second is not a standalone Linux loader. The cross86 ARM64EC frontend is the closest architectural match. The WoW64 frontend may provide the 32-bit translation path, but that must be verified against the exact Wine runtime.
+Therefore there are three distinct integration targets: **Cross86 Linux frontend for standard x86-64 Proton**, **Cross86 ARM64EC builtin frontend for Windows x86-64**, and **Cross86 WoW64 builtin frontend for Windows x86 (32-bit)**. The Linux frontend is not a Wine builtin DLL; the two Windows frontends are separate native AArch64 Wine modules and use different registry selectors.
 
-The current experimental backend identifier is `cross86` for the x86-64 Linux-loader path. ARM64EC continues to store FEXCore in emulator64 and uses a separate cross86Enabled toggle so the Linux ELF loader can never be selected for ARM64EC Wine.
+The experimental backend identifier `cross86` remains for the x86-64 Linux-loader path. ARM64EC keeps FEXCore as the fallback and exposes independent per-shortcut `cross86Enabled` (x86-64) and `cross86Wow64Enabled` (x86) choices. The Linux ELF loader is never selected for ARM64EC Wine.
 
 The WinNative content manager currently has explicit content types only for Wine, Proton, graphics drivers, Box64, WoWBox64 and FEXCore. The eventual isolated implementation therefore needs a dedicated cross86 content profile (or a deliberately versioned extension of the ARM64EC Proton package), with trusted-file validation and install/remove semantics. It must not reuse FEXCore's trusted-file list or overwrite its DLLs.
 
@@ -228,3 +228,16 @@ This establishes a source-level module selection seam and matching callback name
 The current Cross86 implementation is no longer limited to the older Proton 9 investigation above. The source ABI gate now checks The412Banner's Proton 11.0-2 ARM64EC v19 release commit `15543bb7c465081cd2e537a91bfe020f86f57400` and the current branch head `75b6aedf61358a6009c1c603e85c0069ab6bc563`. Both source snapshots expose `ProcessPendingCrossProcessEmulatorWork`, `KiUserEmulationDispatcher` and `__wine_unix_call_dispatcher_arm64ec`; the loader selects its ARM64EC module through `HKLM\\Software\\Microsoft\\Wow64\\amd64` and resolves the module from prefix `C:\\windows\\system32`.
 
 The app's runtime preflight independently inspects the actual installed prefix `system32/ntdll.dll` export table before writing the registry override. A source gate passing does not prove that a user's installed WCP binary contains those exports. The runtime gate must pass too.
+
+## Current ARM64EC dual-frontend integration
+
+The current `feature/cross86-backend` branch wires both Windows guest architectures independently:
+
+- **Windows x86-64:** `cross86-arm64ec.dll` is installed in the Wine prefix `system32` directory and selected by `HKLM\\Software\\Microsoft\\Wow64\\amd64`.
+- **Windows x86 (32-bit):** `cross86-wow64.dll` is installed in the same native `system32` directory and selected by `HKLM\\Software\\Microsoft\\Wow64\\x86`.
+
+The game shortcut's Advanced settings show two separate switches on ARM64EC Wine. They are persisted independently in shortcut metadata, so a title can select x86-64 only, x86 only, both, or neither. The launcher validates each DLL against its own SHA-256 manifest, records separate rollback values for both registry selectors, and refuses to launch if a requested frontend cannot be installed or its registry state cannot be restored. During eager prefix maintenance it temporarily restores the previous module selections and reinstates the selected Cross86 modules afterwards.
+
+The CI package step now extracts both Windows frontends from the upstream package, checks their PE machine types and Wine builtin marker, embeds both DLLs and SHA-256 manifests into the Android test APK, and verifies both assets in the final APK. The settings labels are included in all shipped locale resource packages.
+
+This is source-level integration and packaging coverage, not yet proof of successful execution on an Android device. Runtime validation still needs to exercise a 32-bit x86 PE and a 64-bit x86-64 PE separately under the target Proton 11.0-2 ARM64EC build, then test both enabled together. The HUD reports the preparation status of each frontend separately.
