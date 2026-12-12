@@ -1615,6 +1615,11 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     addBox64EnvVars(envVars, enableBox64Logs);
     envVars.putAll(FEXCorePresetManager.getEnvVars(context, fexcorePreset));
 
+    if (cross86Arm64ecActive && emulatorLogs) {
+      // Capture Wine module-loader and exception diagnostics for the Cross86 builtin DLL.
+      envVars.put("WINEDEBUG", "+loaddll,+seh,+tid");
+    }
+
     if (enableFexcoreLogs) {
       // FEXCore is silent by default. Enable logging to stderr so its output is
       // captured by the in-game logs pane and the per-session fexcore_*.txt log.
