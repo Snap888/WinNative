@@ -425,7 +425,10 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.get("FAKE_EVDEV_MEMFD_PATHS"),
         envVars.get("FAKE_UDEV_DATA_DIR"));
     FEXCorePresetManager.normalizeSmcChecksEnvVars(envVars, this.envVars);
-    if (isCross86LinuxSelected()) prepareCross86LinuxEnvironment(envVars, rootDir, new File(winePath).getParentFile(), new File(winePath));
+    if (isCross86LinuxSelected()
+        && !prepareCross86LinuxEnvironment(envVars, rootDir, new File(winePath).getParentFile(), new File(winePath))) {
+      return "Cross86 Linux rootfs is missing x86-64 runtime libraries; Box64 fallback is disabled.";
+    }
 
     // ARM64EC Wine is native ARM64 and is called directly. For x86-64 Proton,
     // the selected backend (Cross86 or Box64) wraps the guest command below.
@@ -1086,7 +1089,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   }
 
   /** Prepare the Linux guest environment consumed by Cross86's rootfs-aware path resolver. */
-  private static void prepareCross86LinuxEnvironment(EnvVars envVars, File rootDir, File protonRoot, File wineBinDir) {
+  private static boolean prepareCross86LinuxEnvironment(EnvVars envVars, File rootDir, File protonRoot, File wineBinDir) {
     String rootPath;
     try {
       rootPath = rootDir.getCanonicalPath();
@@ -1095,9 +1098,26 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     }
     envVars.put("CROSS86_ROOTFS", rootPath);
 
-    // Cross86 interprets absolute guest paths relative to CROSS86_ROOTFS. Passing Android host
-    // paths here would make it look for <rootfs>/<rootfs>/usr/lib and fail to resolve the ELF
-    // interpreter and Proton's private libraries.
+    // The Cross86 frontend resolves the x86-64 interpreter through Debian-style multiarch
+    // aliases (/usr/x86_64-linux-gnu/lib{,64}). WinNative's imagefs commonly stores the same
+    // files under /usr/lib/x86_64-linux-gnu, so expose both layouts without copying libraries.
+    try {
+      File multiarchRoot = new File(rootDir, "usr/x86_64-linux-gnu");
+      if (!multiarchRoot.isDirectory() && !multiarchRoot.mkdirs()) {
+        Log.e(TAG, "Cross86 could not create x86-64 multiarch compatibility directory: " + multiarchRoot);
+        return false;
+      }
+      String target = new File(rootDir, "usr/lib/x86_64-linux-gnu").isDirectory()
+          ? "../lib/x86_64-linux-gnu" : "../../lib/x86_64-linux-gnu";
+      ensureCross86MultiarchLink(new File(multiarchRoot, "lib"), target);
+      ensureCross86MultiarchLink(new File(multiarchRoot, "lib64"), target);
+    } catch (Exception error) {
+      Log.e(TAG, "Cross86 could not prepare x86-64 multiarch library aliases", error);
+      return false;
+    }
+
+    // Cross86 interprets absolute guest paths relative to CROSS86_ROOTFS. These must be Linux
+    // guest paths, never Android host paths.
     java.util.ArrayList<String> paths = new java.util.ArrayList<>();
     addExistingGuestLibraryPath(paths, rootDir, new File(rootDir, "usr/lib/x86_64-linux-gnu"));
     addExistingGuestLibraryPath(paths, rootDir, new File(rootDir, "lib/x86_64-linux-gnu"));
@@ -1127,12 +1147,23 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       envVars.put("BOX64_LD_PRELOAD", existingBox64Preload == null || existingBox64Preload.isEmpty()
           ? box64Preload : existingBox64Preload + ":" + box64Preload);
     }
+    boolean librariesReady = !paths.isEmpty();
+    if (!librariesReady) {
+      Log.e(TAG, "Cross86 preflight failed: no x86-64 ELF libraries found in imagefs or Proton runtime");
+    }
     Log.i(TAG, "Cross86 Linux launch environment: rootfs=" + rootPath
         + " libraryPath=" + envVars.get("LD_LIBRARY_PATH")
         + " wineLoader=" + envVars.get("WINELOADER")
         + " wineServer=" + envVars.get("WINESERVER")
         + " guestPreload=" + guestPreload
-        + " box64Preload=" + envVars.get("BOX64_LD_PRELOAD"));
+        + " box64Preload=" + envVars.get("BOX64_LD_PRELOAD")
+        + " librariesReady=" + librariesReady);
+    return librariesReady;
+  }
+
+  private static void ensureCross86MultiarchLink(File link, String target) throws Exception {
+    if (java.nio.file.Files.isSymbolicLink(link.toPath()) || link.exists()) return;
+    android.system.Os.symlink(target, link.getAbsolutePath());
   }
 
   private static void addExistingGuestLibraryPath(java.util.List<String> paths, File rootDir, File directory) {
@@ -1835,7 +1866,11 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.get("FAKE_EVDEV_MEMFD_PATHS"),
         envVars.get("FAKE_UDEV_DATA_DIR"));
     FEXCorePresetManager.normalizeSmcChecksEnvVars(envVars, this.envVars);
-    if (cross86LinuxRequested) prepareCross86LinuxEnvironment(envVars, rootDir, new File(winePath).getParentFile(), new File(winePath));
+    if (cross86LinuxRequested
+        && !prepareCross86LinuxEnvironment(envVars, rootDir, new File(winePath).getParentFile(), new File(winePath))) {
+      Log.e(TAG, "Cross86 Linux preflight failed: no usable x86-64 runtime libraries; refusing Box64 fallback");
+      return -1;
+    }
 
     String emulator = container.getEmulator();
     String emulator64 = container.getEmulator64();
