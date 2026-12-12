@@ -107,12 +107,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       String previousModule = container.getExtra("cross86PreviousModule", "");
       if (!previousModule.isEmpty()) {
         try (WineRegistryEditor registry = new WineRegistryEditor(prefixRegistry)) {
+          restoreCross86AfterUpdate = true;
           if (CROSS86_BACKUP_ABSENT.equals(previousModule)) {
             registry.removeValue(CROSS86_REGISTRY_KEY, null);
           } else {
             registry.setStringValue(CROSS86_REGISTRY_KEY, null, previousModule);
           }
-          restoreCross86AfterUpdate = true;
           Log.i(TAG, "Cross86 ARM64EC: temporarily selected previous Wine emulator for prefix update: " + previousModule);
         } catch (Throwable error) {
           Log.e(TAG, "Cross86 ARM64EC: cannot switch to previous emulator for prefix update; aborting launch", error);
@@ -131,12 +131,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         return;
       }
       try (WineRegistryEditor registry = new WineRegistryEditor(prefixRegistry)) {
+        restoreCross86Wow64AfterUpdate = true;
         if (CROSS86_BACKUP_ABSENT.equals(previousWow64Module)) {
           registry.removeValue(CROSS86_WOW64_REGISTRY_KEY, null);
         } else {
           registry.setStringValue(CROSS86_WOW64_REGISTRY_KEY, null, previousWow64Module);
         }
-        restoreCross86Wow64AfterUpdate = true;
         Log.i(TAG, "Cross86 WoW64: temporarily selected previous x86 emulator for prefix update");
       } catch (Throwable error) {
         Log.e(TAG, "Cross86 WoW64: cannot switch to previous emulator for prefix update; aborting launch", error);
