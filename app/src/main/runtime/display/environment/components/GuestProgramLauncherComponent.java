@@ -719,6 +719,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   }
 
   private static final String CROSS86_DLL_NAME = "cross86-arm64ec.dll";
+  private static final String CROSS86_CACHE_SERVICE_NAME = "cross86-cache-service.exe";
   private static final String CROSS86_REGISTRY_KEY = "Software\\Microsoft\\Wow64\\amd64";
   private static final String CROSS86_BACKUP_ABSENT = "__WINNATIVE_ABSENT__";
 
@@ -774,6 +775,10 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         }
       }
 
+      // The frontend discovers this optional native ARM64 service beside its own DLL.
+      // Without it translation still works, but the shared translated-code cache is unavailable.
+      boolean cacheServiceReady = installCross86CacheService(system32dir);
+
       if (!registryFile.isFile()) {
         throw new IOException("Wine system.reg is missing; refusing to change ARM64EC module selection");
       }
@@ -808,12 +813,61 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       }
 
       container.putExtra("cross86Applied", "1");
-      Log.i(TAG, "Cross86 ARM64EC backend enabled; 32-bit WoW64 remains on its configured backend");
+      Log.i(TAG, "Cross86 ARM64EC backend enabled; cacheService=" + (cacheServiceReady ? "ready" : "unavailable")
+          + "; 32-bit WoW64 remains on its configured backend");
       return true;
     } catch (Throwable error) {
       Log.e(TAG, "Cross86 preflight failed; leaving Wine's previous ARM64EC backend selected", error);
       // If this was a retry after a partial install, restore the journaled value.
       restoreCross86Registry(registryFile);
+      return false;
+    }
+  }
+
+  private boolean installCross86CacheService(File system32dir) {
+    File service = new File(system32dir, CROSS86_CACHE_SERVICE_NAME);
+    try {
+      String expectedHash;
+      try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+          environment.getContext().getAssets().open("cross86/" + CROSS86_CACHE_SERVICE_NAME + ".sha256"),
+          java.nio.charset.StandardCharsets.US_ASCII))) {
+        expectedHash = reader.readLine();
+      }
+      if (expectedHash == null || !expectedHash.trim().matches("(?i)[0-9a-f]{64}")) {
+        throw new IOException("Invalid Cross86 cache-service SHA-256 manifest");
+      }
+      expectedHash = expectedHash.trim().toLowerCase(java.util.Locale.ROOT);
+      if (!service.isFile() || !expectedHash.equals(sha256(service))) {
+        if (!system32dir.isDirectory() && !system32dir.mkdirs()) {
+          throw new IOException("Unable to create Wine system32 directory for Cross86 cache service");
+        }
+        File staged = new File(system32dir, CROSS86_CACHE_SERVICE_NAME + ".part");
+        staged.delete();
+        try (InputStream input = environment.getContext().getAssets().open("cross86/" + CROSS86_CACHE_SERVICE_NAME);
+             java.io.FileOutputStream output = new java.io.FileOutputStream(staged)) {
+          byte[] buffer = new byte[64 * 1024];
+          int read;
+          while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+          output.getFD().sync();
+        }
+        if (staged.length() < 64 * 1024 || !expectedHash.equals(sha256(staged))) {
+          staged.delete();
+          throw new IOException("Cross86 cache service failed size/SHA-256 validation");
+        }
+        if (service.exists() && !service.delete()) {
+          staged.delete();
+          throw new IOException("Unable to replace stale Cross86 cache service");
+        }
+        if (!staged.renameTo(service)) {
+          staged.delete();
+          throw new IOException("Unable to atomically install Cross86 cache service");
+        }
+      }
+      FileUtils.chmod(service, 0755);
+      Log.i(TAG, "Cross86 ARM64EC shared code-cache service ready: " + service.getAbsolutePath());
+      return true;
+    } catch (Throwable error) {
+      Log.w(TAG, "Cross86 shared code-cache service unavailable; translation will continue without shared cache", error);
       return false;
     }
   }
