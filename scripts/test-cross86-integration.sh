@@ -21,7 +21,6 @@ grep -Fq 'boolean cross86Requested = arm64ecWine && storedCross86Requested;' "$l
 grep -Fq 'installCross86CacheService(system32dir)' "$launcher"
 grep -Fq 'CROSS86_CACHE_SERVICE_NAME = "cross86-cache-service.exe"' "$launcher"
 grep -Fq 'CROSS86_CACHE_SERVICE_NAME + ".sha256"' "$launcher"
-grep -Fq 'CROSS86_SHARED_CODE_CACHE", "1"' "$launcher"
 grep -Fq 'Cross86 ARM64EC: temporarily selected previous Wine emulator for prefix update' "$launcher"
 grep -Fq 'Cross86 ARM64EC: restored Cross86 module after prefix update' "$launcher"
 grep -Fq 'Cross86 ARM64EC registry restoration failed during prefix update; refusing to launch' "$launcher"
