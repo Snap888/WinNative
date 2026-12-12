@@ -53,7 +53,7 @@ for path in sorted(glob.glob("app/src/main/res/values*/strings.xml")):
     if locale == "values":
         continue
     raw = open(path, encoding="utf-8").read()
-    if re.search(r"\\\\u[0-9a-fA-F]{0,4}", raw):
+    if re.search(r"\\u", raw):
         raise SystemExit(f"{locale}: avoid Java-style \\u escapes in Android XML; use the literal Unicode character")
     values = {e.attrib.get("name"): (e.text or "") for e in ET.parse(path).getroot()}
     missing = required - values.keys()
