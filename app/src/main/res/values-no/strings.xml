@@ -2505,7 +2505,7 @@ Installert bane:
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">GPU-driver</string>
     <string name="retro_gpu_driver_system">System (Standard)</string>
-    <string name="retro_gpu_driver_hint">Installer Turnip-drivere under Innstillinger \u2192 Drivere. De samme driverne fungerer for både PC- og PS2-spill.</string>
+    <string name="retro_gpu_driver_hint">Installer Turnip-drivere under Innstillinger → Drivere. De samme driverne fungerer for både PC- og PS2-spill.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">PS2 HDD (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Virtuell intern stasjon for HDD-baserte spill som Final Fantasy XI. Starter spillet på nytt.</string>
