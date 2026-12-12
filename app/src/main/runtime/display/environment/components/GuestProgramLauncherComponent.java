@@ -724,6 +724,36 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   private static final String CROSS86_REGISTRY_KEY = "Software\\Microsoft\\Wow64\\amd64";
   private static final String CROSS86_BACKUP_ABSENT = "__WINNATIVE_ABSENT__";
 
+  /**
+   * Replace a staged Cross86 payload without deleting the last known-good copy first.
+   * A backup left by process death is restored on the next attempt.
+   */
+  private static void replaceCross86Asset(File staged, File destination) throws IOException {
+    File backup = new File(destination.getParentFile(), destination.getName() + ".bak");
+    if (backup.exists()) {
+      if (!destination.exists()) {
+        if (!backup.renameTo(destination)) {
+          throw new IOException("Unable to recover previous Cross86 payload: " + destination);
+        }
+      } else if (!backup.delete()) {
+        throw new IOException("Unable to remove stale Cross86 payload backup: " + backup);
+      }
+    }
+    boolean hadPrevious = destination.exists();
+    if (hadPrevious && !destination.renameTo(backup)) {
+      throw new IOException("Unable to stage previous Cross86 payload: " + destination);
+    }
+    if (!staged.renameTo(destination)) {
+      if (hadPrevious && !backup.renameTo(destination)) {
+        throw new IOException("Cross86 payload replacement failed and previous copy could not be restored: " + destination);
+      }
+      throw new IOException("Unable to atomically install Cross86 payload: " + destination);
+    }
+    if (hadPrevious && backup.exists() && !backup.delete()) {
+      Log.w(TAG, "Installed Cross86 payload but could not remove backup: " + backup);
+    }
+  }
+
   private boolean configureCross86Backend(File system32dir, boolean requested) {
     boolean applied = "1".equals(container.getExtra("cross86Applied"));
     String savedPrevious = container.getExtra("cross86PreviousModule", "");
@@ -767,14 +797,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
           staged.delete();
           throw new IOException("Bundled cross86 DLL failed size/SHA-256 validation");
         }
-        if (dll.exists() && !dll.delete()) {
-          staged.delete();
-          throw new IOException("Unable to replace stale cross86 DLL");
-        }
-        if (!staged.renameTo(dll)) {
-          staged.delete();
-          throw new IOException("Unable to atomically install cross86 DLL");
-        }
+        replaceCross86Asset(staged, dll);
       }
 
       // The frontend discovers this optional native ARM64 service beside its own DLL.
@@ -857,14 +880,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
           staged.delete();
           throw new IOException("Cross86 cache service failed size/SHA-256 validation");
         }
-        if (service.exists() && !service.delete()) {
-          staged.delete();
-          throw new IOException("Unable to replace stale Cross86 cache service");
-        }
-        if (!staged.renameTo(service)) {
-          staged.delete();
-          throw new IOException("Unable to atomically install Cross86 cache service");
-        }
+        replaceCross86Asset(staged, service);
       }
       FileUtils.chmod(service, 0755);
       Log.i(TAG, "Cross86 ARM64EC shared code-cache service ready: " + service.getAbsolutePath());
