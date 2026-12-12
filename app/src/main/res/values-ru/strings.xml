@@ -2874,6 +2874,7 @@
     <string name="linux_child_processes_message">Android ограничивает число фоновых процессов приложения, а сеанс Linux запускает их гораздо больше: Steam или игру может закрыть прямо во время игры. Включите «Отключить ограничения дочерних процессов» в параметрах разработчика. Открыть?</string>
     <string name="linux_child_processes_adb">Android ограничивает число фоновых процессов приложения, а сеанс Linux запускает их гораздо больше: Steam или игру может закрыть прямо во время игры. В этой версии Android такой настройки нет. На компьютере выполните:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
     <string name="container_cross86_title">Модуль Cross86 для ARM64EC</string>
-    <string name="container_cross86_enable">Использовать Cross86 для трансляции 64-битного кода</string>
+    <string name="container_cross86_enable">Использовать Cross86 для трансляции Windows x86-64</string>
     <string name="container_cross86_unavailable">В этой сборке Cross86 отсутствует. Установите тестовую сборку Cross86, чтобы включить его.</string>
+    <string name="container_cross86_enable_x86">Использовать Cross86 для трансляции Windows x86 (32-бит)</string>
 </resources>
