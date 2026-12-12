@@ -920,20 +920,15 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   private static boolean hasPeExport(File image, String expectedName) {
     if (image == null || !image.isFile()) return false;
     try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(image, "r")) {
-      if (file.readUnsignedShort() != 0x5a4d) return false;
-      file.seek(0x3c);
-      long peOffset = Integer.toUnsignedLong(file.readInt());
-      if (peOffset + 24 > file.length()) return false;
-      file.seek(peOffset);
-      if (file.readInt() != 0x00004550) return false;
-      file.seek(peOffset + 6);
-      int sectionCount = file.readUnsignedShort();
-      file.seek(peOffset + 20);
-      int optionalSize = file.readUnsignedShort();
+      if (readPeU16(file, 0) != 0x5a4d) return false;
+      long peOffset = readPeU32(file, 0x3c);
+      if (peOffset > file.length() - 24) return false;
+      if (readPeU32(file, peOffset) != 0x00004550) return false;
+      int sectionCount = readPeU16(file, peOffset + 6);
+      int optionalSize = readPeU16(file, peOffset + 20);
       long optionalOffset = peOffset + 24;
-      if (optionalOffset + optionalSize > file.length()) return false;
-      file.seek(optionalOffset);
-      int magic = file.readUnsignedShort();
+      if (optionalOffset > file.length() - optionalSize) return false;
+      int magic = readPeU16(file, optionalOffset);
       long directoryOffset = magic == 0x20b ? 112 : magic == 0x10b ? 96 : -1;
       if (directoryOffset < 0 || optionalSize < directoryOffset + 8) return false;
       long exportRva = readPeU32(file, optionalOffset + directoryOffset);
@@ -965,23 +960,39 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     return false;
   }
 
+  /** PE/COFF fields are little-endian; RandomAccessFile's primitive readers are big-endian. */
+  private static int readPeU16(java.io.RandomAccessFile file, long offset) throws IOException {
+    file.seek(offset);
+    int b0 = file.read();
+    int b1 = file.read();
+    if (b0 < 0 || b1 < 0) throw new java.io.EOFException("Truncated PE header");
+    return b0 | (b1 << 8);
+  }
+
   private static long readPeU32(java.io.RandomAccessFile file, long offset) throws IOException {
     file.seek(offset);
-    return Integer.toUnsignedLong(file.readInt());
+    long b0 = file.read();
+    long b1 = file.read();
+    long b2 = file.read();
+    long b3 = file.read();
+    if ((b0 | b1 | b2 | b3) < 0) throw new java.io.EOFException("Truncated PE header");
+    return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24);
   }
 
   private static long peRvaToOffset(java.io.RandomAccessFile file, long sectionTable,
       int sectionCount, long rva) throws IOException {
+    if (sectionCount < 0 || sectionCount > 4096) return -1;
     for (int i = 0; i < sectionCount; i++) {
       long section = sectionTable + (long) i * 40;
-      if (section + 40 > file.length()) return -1;
-      long virtualSize = readPeU32(file, section + 8);
+      if (section > file.length() - 40) return -1;
       long virtualAddress = readPeU32(file, section + 12);
       long rawSize = readPeU32(file, section + 16);
       long rawPointer = readPeU32(file, section + 20);
-      long span = Math.max(virtualSize, rawSize);
-      if (rva >= virtualAddress && rva - virtualAddress < span) {
-        long offset = rawPointer + (rva - virtualAddress);
+      // An RVA in the zero-filled virtual tail has no corresponding file bytes.
+      if (rva >= virtualAddress && rva - virtualAddress < rawSize) {
+        long delta = rva - virtualAddress;
+        if (rawPointer > file.length() || delta > file.length() - rawPointer) return -1;
+        long offset = rawPointer + delta;
         return offset < file.length() ? offset : -1;
       }
     }
