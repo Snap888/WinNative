@@ -328,10 +328,15 @@ jobs:
           trap 'rm -rf "$stage"' EXIT
           tar --zstd -xf "$archive" -C "$stage"
           test -s "$stage/cross86-arm64ec.dll"
+          test -s "$stage/cross86-wow64.dll"
           mkdir -p app/src/main/assets/cross86
           install -m 0644 "$stage/cross86-arm64ec.dll" app/src/main/assets/cross86/cross86-arm64ec.dll
           sha256sum app/src/main/assets/cross86/cross86-arm64ec.dll | awk '{print $1}' > app/src/main/assets/cross86/cross86-arm64ec.dll.sha256
           test "$(wc -c < app/src/main/assets/cross86/cross86-arm64ec.dll.sha256)" -ge 64
+          # Native AArch64 WoW64 frontend selected by HKLM\\Software\\Microsoft\\Wow64\\x86.
+          install -m 0644 "$stage/cross86-wow64.dll" app/src/main/assets/cross86/cross86-wow64.dll
+          sha256sum app/src/main/assets/cross86/cross86-wow64.dll | awk '{print $1}' > app/src/main/assets/cross86/cross86-wow64.dll.sha256
+          test "$(wc -c < app/src/main/assets/cross86/cross86-wow64.dll.sha256)" -ge 64
           # Cross86 ARM64EC looks for this native ARM64 service beside its builtin DLL.
           test -s "$stage/cross86-cache-service.exe"
           install -m 0755 "$stage/cross86-cache-service.exe" app/src/main/assets/cross86/cross86-cache-service.exe
@@ -375,6 +380,8 @@ jobs:
           test -s "$apk"
           unzip -l "$apk" | grep -q 'assets/cross86/cross86-arm64ec.dll'
           unzip -l "$apk" | grep -q 'assets/cross86/cross86-arm64ec.dll.sha256'
+          unzip -l "$apk" | grep -q 'assets/cross86/cross86-wow64.dll'
+          unzip -l "$apk" | grep -q 'assets/cross86/cross86-wow64.dll.sha256'
           unzip -l "$apk" | grep -q 'assets/cross86/cross86-cache-service.exe'
           unzip -l "$apk" | grep -q 'assets/cross86/cross86-cache-service.exe.sha256'
           unzip -l "$apk" | grep -q 'assets/cross86/linux/loader-linux'
