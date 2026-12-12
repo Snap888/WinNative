@@ -12,6 +12,9 @@ grep -Fq 'basename.equals("wineserver")' "$launcher"
 grep -Fq 'Cross86 could not resolve a native x86-64 Wine executable' "$launcher"
 grep -Fq 'CROSS86_REGISTRY_KEY = "Software\\Microsoft\\Wow64\\amd64"' "$launcher"
 grep -Fq 'hasPeExport(ntdll, symbol)' "$launcher"
+# PE/COFF integers must be decoded little-endian (RandomAccessFile defaults to big-endian).
+grep -Fq 'readPeU16(file, 0)' "$launcher"
+grep -Fq 'return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24);' "$launcher"
 grep -Fq 'restoreCross86Registry(registryFile)' "$launcher"
 grep -Fq 'cross86Arm64ecActive' "$launcher"
 grep -Fq 'installCross86CacheService(system32dir)' "$launcher"
@@ -32,6 +35,7 @@ grep -Fq 'setCross86RuntimeDiagnostics' "$hud"
 python3 - <<'PY'
 import glob
 import os
+import re
 import xml.etree.ElementTree as ET
 
 required = {
@@ -48,6 +52,9 @@ for path in sorted(glob.glob("app/src/main/res/values*/strings.xml")):
     locale = os.path.basename(os.path.dirname(path))
     if locale == "values":
         continue
+    raw = open(path, encoding="utf-8").read()
+    if re.search(r"\\\\u[0-9a-fA-F]{0,4}", raw):
+        raise SystemExit(f"{locale}: avoid Java-style \\u escapes in Android XML; use the literal Unicode character")
     values = {e.attrib.get("name"): (e.text or "") for e in ET.parse(path).getroot()}
     missing = required - values.keys()
     if missing:
