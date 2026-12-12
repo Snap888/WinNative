@@ -2041,6 +2041,8 @@ class ShortcutSettingsComposeDialog private constructor(
     private fun hasBundledCross86Payload(): Boolean = try {
         context.assets.open("cross86/cross86-arm64ec.dll").use { }
         context.assets.open("cross86/cross86-arm64ec.dll.sha256").use { }
+        context.assets.open("cross86/cross86-cache-service.exe").use { }
+        context.assets.open("cross86/cross86-cache-service.exe.sha256").use { }
         true
     } catch (_: Exception) {
         false
