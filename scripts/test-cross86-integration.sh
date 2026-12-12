@@ -25,6 +25,7 @@ grep -Fq 'CROSS86_SHARED_CODE_CACHE", "1"' "$launcher"
 grep -Fq 'cross86Arm64ecActive && cross86CacheServiceReady' "$launcher"
 grep -Fq 'replaceCross86Asset(staged, dll)' "$launcher"
 grep -Fq 'replaceCross86Asset(staged, service)' "$launcher"
+grep -Fq 'replaceCross86Asset(staged, loader)' "$launcher"
 
 # Launch-time diagnostics must report backend, both ELF identities, PID and failures.
 grep -Fq 'CROSS86_LAUNCH backend=' "$process"
