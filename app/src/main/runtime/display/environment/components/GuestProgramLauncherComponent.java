@@ -102,6 +102,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     boolean restoreCross86AfterUpdate = false;
     boolean restoreCross86Wow64AfterUpdate = false;
     File prefixRegistry = new File(rootDir, ImageFs.WINEPREFIX + "/system.reg");
+    try {
     if (cross86Arm64ecActive) {
       String previousModule = container.getExtra("cross86PreviousModule", "");
       if (!previousModule.isEmpty()) {
@@ -141,7 +142,6 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         return;
       }
     }
-    try {
       File wineInf = new File(imageFs.getWinePath(), "share/wine/wine.inf");
       File stamp = new File(rootDir, ImageFs.WINEPREFIX + "/.update-timestamp");
       if (!wineInf.isFile()) return;
