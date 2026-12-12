@@ -101,3 +101,24 @@ This is a source-level compatibility check only. The app additionally checks the
 ### Architecture naming
 
 The WineInfo implementation in this branch recognizes `x86`, `x86_64`, and `arm64ec`; it does not define a separate `arm64es` ABI/frontend. The Cross86 Windows builtin path is specifically ARM64EC. If a Proton package is displayed as “ARM64ES” in a UI, its actual profile identifier and Wine prefix metadata must still resolve to `arm64ec` before this path is enabled; the label alone is not sufficient.
+
+## ARM64EC x86 and x86-64 selection
+
+The ARM64EC shortcut settings expose two independent per-game switches:
+
+- **Windows x86-64** installs and selects `cross86-arm64ec.dll` through
+  `HKLM\\Software\\Microsoft\\Wow64\\amd64`.
+- **Windows x86 (32-bit)** installs and selects `cross86-wow64.dll` through
+  `HKLM\\Software\\Microsoft\\Wow64\\x86`.
+
+Both can be enabled for the same game. The selected DLLs are staged into the Wine
+`system32` directory and checked against their bundled SHA-256 manifests before
+the corresponding registry value is changed. Each registry override has its own
+rollback journal, so enabling or disabling one architecture does not overwrite
+the other architecture's previous emulator selection. Prefix maintenance
+temporarily restores both previous selections and reinstates the selected
+Cross86 modules afterwards.
+
+The x86 and x86-64 choices are stored on the game shortcut, not as a global
+container toggle. This lets two games in the same ARM64EC prefix select different
+translation paths. The HUD reports the preparation state for both architectures.
