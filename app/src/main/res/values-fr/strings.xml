@@ -466,7 +466,7 @@
     <string name="container_config_xinput_dinput_warning">Certains jeux peuvent prendre en charge les deux API. Activer XInput et DInput simultanément dans ces jeux peut causer des problèmes de contrôle, comme observé dans des titres tels que The Binding of Isaac et la série Resident Evil.</string>
     <string name="container_config_lc_all" translatable="false">LC_ALL</string>
     <string name="container_config_dll_emulator">Émulateur 32 bits</string>
-    <string name="container_config_emulator_wine_hint">Emulator is determined by the Wine version. ARM64EC uses FEXCore; x86_64 supports Box64 and experimental Cross86 Linux.</string>
+    <string name="container_config_emulator_wine_hint">L’émulateur dépend de la version de Wine. ARM64EC utilise FEXCore ; x86_64 prend en charge Box64 et Cross86 Linux expérimental.</string>
     <string name="container_config_label">Configuration</string>
     <string name="container_config_restart_required">Redémarrez le conteneur pour que les modifications prennent effet</string>
     <string name="container_config_renderer">Moteur de rendu</string>
@@ -2971,6 +2971,6 @@ Chemin installé :
     <string name="linux_child_processes_adb">Android limite le nombre de processus en arrière-plan d’une application, et une session Linux en utilise bien plus : Steam ou un jeu peut être arrêté en cours de partie. Cette version d’Android n’a pas ce réglage. Depuis un ordinateur, exécutez :\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
     <string name="container_cross86_title">Backend Cross86 pour ARM64EC</string>
     <string name="container_cross86_enable">Utiliser Cross86 pour la traduction 64 bits</string>
-    <string name="container_cross86_unavailable">Cette version ne contient pas Cross86. Installez la version de test Cross86 pour l’activer.</string>
+    <string name="container_cross86_unavailable">Cette version ne contient pas Cross86. Installez la version de test de Cross86 pour l’activer.</string>
 </resources>
 
