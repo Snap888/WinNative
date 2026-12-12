@@ -470,7 +470,7 @@
     <string name="container_config_xinput_dinput_warning">Деякі ігри можуть підтримувати обидва API. Одночасне увімкнення XInput та DInput у таких іграх може спричинити проблеми з керуванням, як, наприклад, у The Binding of Isaac та серії Resident Evil.</string>
     <string name="container_config_lc_all" translatable="false">LC_ALL</string>
     <string name="container_config_dll_emulator">32-бітний емулятор</string>
-    <string name="container_config_emulator_wine_hint">Емулятор визначається версією Wine. ARM64EC використовує FEXCore, x86_64 використовує Box64.</string>
+    <string name="container_config_emulator_wine_hint">Емулятор залежить від версії Wine. ARM64EC використовує FEXCore; x86_64 підтримує Box64 та експериментальний Cross86 Linux.</string>
     <string name="container_config_label">Конфігурація</string>
     <string name="container_config_restart_required">Перезапустіть контейнер для застосування змін</string>
     <string name="container_config_renderer">Рендерер</string>
@@ -2513,7 +2513,7 @@
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">Драйвер GPU</string>
     <string name="retro_gpu_driver_system">Системний (За замовчуванням)</string>
-    <string name="retro_gpu_driver_hint">Встановіть драйвери Turnip у розділі Налаштування \u2192 Драйвери. Одні й ті самі драйвери працюють для ігор PC та PS2.</string>
+    <string name="retro_gpu_driver_hint">Встановіть драйвери Turnip у розділі Налаштування → Драйвери. Одні й ті самі драйвери працюють для ігор PC та PS2.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">HDD PS2 (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Віртуальний внутрішній диск для ігор на HDD, як-от Final Fantasy XI. Перезапускає гру.</string>
@@ -2973,5 +2973,9 @@
     <string name="settings_drivers_routed">Драйвер розпізнано й установлено для %1$s.</string>
     <string name="linux_child_processes_message">Android обмежує кількість фонових процесів додатка, а сеанс Linux запускає їх значно більше: Steam або гру може бути закрито під час гри. Увімкніть «Вимкнути обмеження дочірніх процесів» у параметрах розробника. Відкрити?</string>
     <string name="linux_child_processes_adb">Android обмежує кількість фонових процесів додатка, а сеанс Linux запускає їх значно більше: Steam або гру може бути закрито під час гри. У цій версії Android такого перемикача немає. На комп’ютері виконайте:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">Бекенд Cross86 для ARM64EC</string>
+    <string name="container_cross86_enable">Використовувати Cross86 для трансляції Windows x86-64</string>
+    <string name="container_cross86_unavailable">Ця збірка не містить Cross86. Установіть тестову збірку Cross86, щоб увімкнути його.</string>
+    <string name="container_cross86_enable_x86">Використовувати Cross86 для трансляції Windows x86 (32-біт)</string>
 </resources>
 

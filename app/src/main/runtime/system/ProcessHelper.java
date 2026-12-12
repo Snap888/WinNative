@@ -3,6 +3,7 @@ package com.winlator.cmod.runtime.system;
 import android.os.Process;
 import android.util.Log;
 import com.winlator.cmod.shared.util.Callback;
+import com.winlator.cmod.runtime.display.ui.MangoHudView;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -350,6 +351,17 @@ public abstract class ProcessHelper {
       if (PRINT_DEBUG)
         Log.d("ProcessHelper", "Split command result: " + Arrays.toString(splitCommand));
       if (PRINT_DEBUG) Log.d("ProcessHelper", "Starting process...");
+      String cross86Backend = EnvironmentManager.getEnvVars().get("WINNATIVE_CROSS86_BACKEND");
+      boolean cross86Diagnostic = cross86Backend != null && cross86Backend.startsWith("cross86-");
+      String loaderElf = splitCommand.length > 0 ? describeElfMachine(new File(splitCommand[0])) : "UNKNOWN";
+      String guestElf = splitCommand.length > 1 ? describeElfMachine(new File(splitCommand[1])) : "UNKNOWN";
+      if ("cross86-arm64ec".equals(cross86Backend) || "cross86-arm64ec+wow64".equals(cross86Backend)) guestElf = "ARM64EC PE guest; host=" + loaderElf;
+      else if ("cross86-wow64".equals(cross86Backend)) guestElf = "WoW64 x86 PE guest; host=" + loaderElf;
+      if (cross86Diagnostic) {
+        MangoHudView.setCross86RuntimeDiagnostics("BACKEND: " + cross86Backend + " | ELF: " + guestElf + " | PID: starting");
+        Log.i(TAG, "CROSS86_LAUNCH backend=" + cross86Backend + " loader_elf=" + loaderElf
+            + " guest_elf=" + guestElf + " pid=starting command=" + command);
+      }
       ProcessBuilder pb = new ProcessBuilder(splitCommand);
       pb.directory(workingDir);
       pb.environment().putAll(EnvironmentManager.getEnvVars());
@@ -362,8 +374,16 @@ public abstract class ProcessHelper {
         Log.i("ProcessHelper",
                 "exec wine-debug branch: WINEDEBUG='" + wineDebug + "' active=" + wineDebugActive
                         + " cmd=" + command.substring(0, Math.min(80, command.length())));
+        File cross86Log = resolveCross86LoaderLog();
         File wineDebugLog = wineDebugActive ? resolveWineStderrLog() : null;
-        if (wineDebugLog != null) {
+        if (cross86Log != null) {
+          try {
+            if (cross86Log.exists() && cross86Log.length() > 16 * 1024 * 1024) cross86Log.delete();
+          } catch (Exception ignored) {}
+          pb.redirectErrorStream(true);
+          pb.redirectOutput(ProcessBuilder.Redirect.appendTo(cross86Log));
+          Log.i(TAG, "Cross86 stdout/stderr capture enabled: " + cross86Log.getAbsolutePath());
+        } else if (wineDebugLog != null) {
           try {
             if (wineDebugLog.exists() && wineDebugLog.length() > 16 * 1024 * 1024)
               wineDebugLog.delete();
@@ -406,16 +426,59 @@ public abstract class ProcessHelper {
       pid = pidField.getInt(process);
       pidField.setAccessible(false);
       if (PRINT_DEBUG) Log.d("ProcessHelper", "Process started with pid: " + pid);
+      if (cross86Diagnostic) {
+        Log.i(TAG, "CROSS86_STARTED backend=" + cross86Backend + " pid=" + pid
+            + " loader_elf=" + loaderElf + " guest_elf=" + guestElf);
+        MangoHudView.setCross86RuntimeDiagnostics("BACKEND: " + cross86Backend
+            + " | ELF: " + guestElf + " | PID: " + pid);
+      }
 
       if (terminationCallback != null) createWaitForThread(process, terminationCallback);
 
     } catch (Exception e) {
       Log.e("ProcessHelper", "Error executing command: " + command, e);
+      String failedBackend = EnvironmentManager.getEnvVars().get("WINNATIVE_CROSS86_BACKEND");
+      if (failedBackend != null && failedBackend.startsWith("cross86-")) {
+        Log.e(TAG, "CROSS86_LOAD_ERROR backend=" + failedBackend + " error=" + e.getClass().getSimpleName()
+            + ": " + e.getMessage());
+        MangoHudView.setCross86RuntimeDiagnostics("LOAD ERROR: " + e.getClass().getSimpleName()
+            + " " + String.valueOf(e.getMessage()));
+      }
     }
     return pid;
   }
 
+  private static String describeElfMachine(File file) {
+    if (file == null || !file.isFile()) return "UNKNOWN";
+    try (FileInputStream input = new FileInputStream(file)) {
+      byte[] header = new byte[20];
+      if (input.read(header) != header.length || header[0] != 0x7f || header[1] != 'E'
+          || header[2] != 'L' || header[3] != 'F') return "NOT_ELF";
+      int elfClass = header[4] & 0xff;
+      int data = header[5] & 0xff;
+      if (data != 1) return "ELF_ENDIAN_" + data;
+      int machine = (header[18] & 0xff) | ((header[19] & 0xff) << 8);
+      String machineName = machine == 62 ? "x86-64" : machine == 183 ? "AArch64" : "machine-" + machine;
+      return "ELF" + (elfClass == 2 ? "64" : elfClass == 1 ? "32" : "?") + "/" + machineName + "(" + machine + ")";
+    } catch (Exception error) {
+      return "UNKNOWN(" + error.getClass().getSimpleName() + ")";
+    }
+  }
+
   /** Wine debug log target in the app's own files dir so it works on every (rebranded) flavor; null if no app context. */
+  private static File resolveCross86LoaderLog() {
+    try {
+      String rootfs = EnvironmentManager.getEnvVars().get("CROSS86_ROOTFS");
+      if (rootfs == null || rootfs.isEmpty()) return null;
+      File tmp = new File(rootfs, "tmp");
+      if (!tmp.isDirectory() && !tmp.mkdirs()) return null;
+      return new File(tmp, "cross86-loader.log");
+    } catch (Throwable error) {
+      Log.w(TAG, "Unable to resolve Cross86 loader log path", error);
+      return null;
+    }
+  }
+
   private static File resolveWineStderrLog() {
     try {
       File filesDir = com.winlator.cmod.app.PluviaApp.Companion.getInstance().getFilesDir();
@@ -562,48 +625,70 @@ public abstract class ProcessHelper {
     }
   }
 
+  /**
+   * Splits a command into ProcessBuilder arguments. Quotes group a single argument and are
+   * syntactic only: they must not be passed literally to the child process. Backslash escapes
+   * whitespace and quote characters; shell expansion and operators are intentionally not run.
+   */
   public static String[] splitCommand(String command) {
     ArrayList<String> result = new ArrayList<>();
-    boolean startedQuotes = false;
     StringBuilder value = new StringBuilder();
-    char currChar, nextChar;
-    for (int i = 0, count = command.length(); i < count; i++) {
-      currChar = command.charAt(i);
-      char quoteChar = '"';
+    char quote = 0;
+    boolean escaping = false;
+    boolean tokenStarted = false;
 
-      if (startedQuotes) {
-        if (currChar == quoteChar) {
-          startedQuotes = false;
-          if (value.length() > 0) {
-            value.append(quoteChar);
-            result.add(value.toString());
-            value.setLength(0);
-          }
-        } else value.append(currChar);
-      } else if (currChar == '"' || currChar == '\'') {
-        if (currChar == '\'') quoteChar = '\'';
-        startedQuotes = true;
-        value.append(quoteChar);
-      } else {
-        nextChar = i < count - 1 ? command.charAt(i + 1) : '\0';
-        if (currChar == ' ' || (currChar == '\\' && nextChar == ' ')) {
-          if (currChar == '\\') {
-            value.append(' ');
-            i++;
-          } else if (value.length() > 0) {
-            result.add(value.toString());
-            value.setLength(0);
-          }
+    for (int i = 0; i < command.length(); i++) {
+      char current = command.charAt(i);
+      if (escaping) {
+        value.append(current);
+        escaping = false;
+        tokenStarted = true;
+        continue;
+      }
+
+      if (current == '\\' && quote != '\'') {
+        char next = i + 1 < command.length() ? command.charAt(i + 1) : '\0';
+        boolean escapesNext = quote == '"'
+            ? (next == '"' || next == '\\')
+            : (Character.isWhitespace(next) || next == '"' || next == '\'' || next == '\\');
+        if (escapesNext) {
+          escaping = true;
         } else {
-          value.append(currChar);
-          if (i == count - 1) {
-            result.add(value.toString());
-            value.setLength(0);
-          }
+          // Preserve Windows path separators such as C:\Program Files\game.exe.
+          value.append(current);
         }
+        tokenStarted = true;
+        continue;
+      }
+
+      if (quote != 0) {
+        if (current == quote) {
+          quote = 0;
+        } else {
+          value.append(current);
+        }
+        tokenStarted = true;
+        continue;
+      }
+
+      if (current == '"' || current == '\'') {
+        quote = current;
+        tokenStarted = true;
+      } else if (Character.isWhitespace(current)) {
+        if (tokenStarted) {
+          result.add(value.toString());
+          value.setLength(0);
+          tokenStarted = false;
+        }
+      } else {
+        value.append(current);
+        tokenStarted = true;
       }
     }
 
+    if (escaping) value.append('\\');
+    if (quote != 0) throw new IllegalArgumentException("Unterminated quote in command");
+    if (tokenStarted) result.add(value.toString());
     return result.toArray(new String[0]);
   }
 

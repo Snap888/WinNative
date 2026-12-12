@@ -526,7 +526,7 @@
     <string name="container_config_xinput_dinput_warning">Bazı oyunlar her iki API\'yi de destekleyebilir. Bu tür oyunlarda XInput ve DInput\'u aynı anda etkinleştirmek, The Binding of Isaac ve Resident Evil serisi gibi oyunlarda görüldüğü üzere kontrol sorunlarına neden olabilir.</string>
     <string name="container_config_lc_all" translatable="false">LC_ALL</string>
     <string name="container_config_dll_emulator">32bit Emülatör</string>
-    <string name="container_config_emulator_wine_hint">Emülatör wine sürümüne göre belirlenir. ARM64EC, FEXCore kullanır; x86_64, Box64 kullanır.</string>
+    <string name="container_config_emulator_wine_hint">Emülatör Wine sürümüne bağlıdır. ARM64EC FEXCore kullanır; x86_64, Box64 ve deneysel Cross86 Linux desteği sunar.</string>
     <string name="container_config_label">Yapılandırma</string>
     <string name="container_config_restart_required">Değişikliklerin geçerli olması için konteyneri yeniden başlatın</string>
     <string name="container_config_renderer">Oluşturucu</string>
@@ -2505,7 +2505,7 @@ Yüklü konum:
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">GPU Sürücüsü</string>
     <string name="retro_gpu_driver_system">Sistem (Varsayılan)</string>
-    <string name="retro_gpu_driver_hint">Turnip sürücülerini Ayarlar \u2192 Sürücüler altından yükleyin. Aynı sürücüler hem PC hem de PS2 oyunları için çalışır.</string>
+    <string name="retro_gpu_driver_hint">Turnip sürücülerini Ayarlar → Sürücüler altından yükleyin. Aynı sürücüler hem PC hem de PS2 oyunları için çalışır.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">PS2 HDD (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Final Fantasy XI gibi HDD tabanlı oyunlar için sanal dahili sürücü. Oyunu yeniden başlatır.</string>
@@ -2966,4 +2966,8 @@ Yüklü konum:
     <string name="settings_drivers_routed">Sürücü tanımlandı ve %1$s için kuruldu.</string>
     <string name="linux_child_processes_message">Android bir uygulamanın arka plan işlem sayısını sınırlar, Linux oturumu ise çok daha fazlasını çalıştırır: Steam veya bir oyun sen oynarken kapatılabilir. Geliştirici seçeneklerinde “Alt işlem kısıtlamalarını devre dışı bırak”ı aç. Şimdi açılsın mı?</string>
     <string name="linux_child_processes_adb">Android bir uygulamanın arka plan işlem sayısını sınırlar, Linux oturumu ise çok daha fazlasını çalıştırır: Steam veya bir oyun sen oynarken kapatılabilir. Bu Android sürümünde bu seçenek yok. Bir bilgisayardan şunu çalıştır:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">ARM64EC için Cross86 arka ucu</string>
+    <string name="container_cross86_enable">Windows x86-64 çevirisi için Cross86 kullan</string>
+    <string name="container_cross86_unavailable">Bu derlemede Cross86 bulunmuyor. Etkinleştirmek için Cross86 test derlemesini yükle.</string>
+    <string name="container_cross86_enable_x86">Windows x86 (32 bit) çevirisi için Cross86 kullan</string>
 </resources>

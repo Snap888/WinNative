@@ -688,6 +688,11 @@ class ShortcutSettingsComposeDialog private constructor(
         val wineInfo = WineInfo.fromIdentifier(context, contentsManager, wineVersionStr)
         isArm64EC = wineInfo.isArm64EC
         state.isArm64EC.value = isArm64EC
+        state.cross86Available.value = isArm64EC && hasBundledCross86Payload()
+        state.cross86Enabled.value =
+            "1" == shortcut.getExtra("cross86Enabled", container.getExtra("cross86Enabled", "0"))
+        state.cross86Wow64Enabled.value =
+            "1" == shortcut.getExtra("cross86Wow64Enabled", container.getExtra("cross86Wow64Enabled", "0"))
         state.wineVersionDisplay.value = formatWineVersionDisplay(wineInfo)
         state.wineVersionIdentifier.value = wineVersionStr
 
@@ -794,6 +799,11 @@ class ShortcutSettingsComposeDialog private constructor(
         val archChanged = isArm64EC != wineInfo.isArm64EC
         isArm64EC = wineInfo.isArm64EC
         state.isArm64EC.value = isArm64EC
+        state.cross86Available.value = isArm64EC && hasBundledCross86Payload()
+        state.cross86Enabled.value =
+            "1" == shortcut.getExtra("cross86Enabled", container.getExtra("cross86Enabled", "0"))
+        state.cross86Wow64Enabled.value =
+            "1" == shortcut.getExtra("cross86Wow64Enabled", container.getExtra("cross86Wow64Enabled", "0"))
         state.wineVersionDisplay.value = formatWineVersionDisplay(wineInfo)
 
         rebuildEmulatorLists()
@@ -1053,7 +1063,8 @@ class ShortcutSettingsComposeDialog private constructor(
                     if (hasWowbox64) entryById("wowbox64") else null
                 )
         } else {
-            state.emulator64Entries.value = listOfNotNull(entryById("box64"))
+            state.emulator64Entries.value =
+                listOfNotNull(entryById("box64"), entryById("cross86"))
             state.emulator32Entries.value = listOfNotNull(entryById("box64"))
         }
 
@@ -1232,6 +1243,17 @@ class ShortcutSettingsComposeDialog private constructor(
                 hasContainerOverride or saveOverride("emulator", emulator, container.getEmulator())
             hasContainerOverride =
                 hasContainerOverride or saveOverride("emulator64", emulator64, container.getEmulator64())
+
+            // Cross86 x86-64 and x86 translators are independent per-shortcut choices.
+            // Persist explicit "0" values too, so a container-level legacy setting cannot
+            // silently re-enable a backend that this game has disabled.
+            if (isArm64EC && state.cross86Available.value) {
+                shortcut.putExtra("cross86Enabled", if (state.cross86Enabled.value) "1" else "0")
+                shortcut.putExtra("cross86Wow64Enabled", if (state.cross86Wow64Enabled.value) "1" else "0")
+            } else {
+                shortcut.putExtra("cross86Enabled", null)
+                shortcut.putExtra("cross86Wow64Enabled", null)
+            }
 
             // MIDI
             val midiSoundFontEntries = state.midiSoundFontEntries.value
@@ -2020,6 +2042,18 @@ class ShortcutSettingsComposeDialog private constructor(
         return shortcut.getSettingExtra(key, containerValue)
     }
 
+    private fun hasBundledCross86Payload(): Boolean = try {
+        context.assets.open("cross86/cross86-arm64ec.dll").use { }
+        context.assets.open("cross86/cross86-arm64ec.dll.sha256").use { }
+        context.assets.open("cross86/cross86-wow64.dll").use { }
+        context.assets.open("cross86/cross86-wow64.dll.sha256").use { }
+        context.assets.open("cross86/cross86-cache-service.exe").use { }
+        context.assets.open("cross86/cross86-cache-service.exe.sha256").use { }
+        true
+    } catch (_: Exception) {
+        false
+    }
+
     private fun seedAudioDriver(container: Container, resolved: String, wineVersion: String) {
         val entries =
             context.resources.getStringArray(R.array.audio_driver_entries).toList()
@@ -2437,6 +2471,11 @@ class ShortcutSettingsComposeDialog private constructor(
         val wineInfo = WineInfo.fromIdentifier(context, contentsManager, wineVersionStr)
         isArm64EC = wineInfo.isArm64EC
         state.isArm64EC.value = isArm64EC
+        state.cross86Available.value = isArm64EC && hasBundledCross86Payload()
+        state.cross86Enabled.value =
+            "1" == shortcut.getExtra("cross86Enabled", newContainer.getExtra("cross86Enabled", "0"))
+        state.cross86Wow64Enabled.value =
+            "1" == shortcut.getExtra("cross86Wow64Enabled", newContainer.getExtra("cross86Wow64Enabled", "0"))
         state.wineVersionDisplay.value = formatWineVersionDisplay(wineInfo)
         // The Wayland row keys its capability check on this, so it has to move with the container
         // or the row keeps the previous container's verdict until the sheet is reopened.

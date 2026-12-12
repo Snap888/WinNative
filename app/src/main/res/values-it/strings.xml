@@ -466,7 +466,7 @@
     <string name="container_config_xinput_dinput_warning">Alcuni giochi possono supportare entrambe le API. Abilitare contemporaneamente XInput e DInput in tali giochi può causare problemi con i controlli, come riscontrato in titoli come The Binding of Isaac e la serie Resident Evil.</string>
     <string name="container_config_lc_all" translatable="false">LC_ALL</string>
     <string name="container_config_dll_emulator">Emulatore 32bit</string>
-    <string name="container_config_emulator_wine_hint">L\'emulatore è determinato dalla versione di Wine. ARM64EC usa FEXCore, x86_64 usa Box64.</string>
+    <string name="container_config_emulator_wine_hint">L’emulatore dipende dalla versione di Wine. ARM64EC usa FEXCore; x86_64 supporta Box64 e Cross86 Linux sperimentale.</string>
     <string name="container_config_label">Configurazione</string>
     <string name="container_config_restart_required">Riavvia il contenitore per applicare le modifiche</string>
     <string name="container_config_renderer">Renderer</string>
@@ -2507,7 +2507,7 @@ Percorso installato:
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">Driver GPU</string>
     <string name="retro_gpu_driver_system">Sistema (Predefinito)</string>
-    <string name="retro_gpu_driver_hint">Installa i driver Turnip in Impostazioni \u2192 Driver. Gli stessi driver funzionano sia per i giochi PC che PS2.</string>
+    <string name="retro_gpu_driver_hint">Installa i driver Turnip in Impostazioni → Driver. Gli stessi driver funzionano sia per i giochi PC che PS2.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">HDD PS2 (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Unità interna virtuale per giochi basati su HDD come Final Fantasy XI. Riavvia il gioco.</string>
@@ -2967,5 +2967,9 @@ Percorso installato:
     <string name="settings_drivers_routed">Driver identificato e installato per %1$s.</string>
     <string name="linux_child_processes_message">Android limita quanti processi in background può avere un’app, e una sessione Linux ne usa molti di più: Steam o un gioco può essere chiuso mentre giochi. Attiva “Disattiva restrizioni sui processi figli” nelle Opzioni sviluppatore. Aprirle ora?</string>
     <string name="linux_child_processes_adb">Android limita quanti processi in background può avere un’app, e una sessione Linux ne usa molti di più: Steam o un gioco può essere chiuso mentre giochi. Questa versione di Android non ha quell’opzione. Da un computer esegui:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">Backend Cross86 per ARM64EC</string>
+    <string name="container_cross86_enable">Usa Cross86 per la traduzione Windows x86-64</string>
+    <string name="container_cross86_unavailable">Questa build non include Cross86. Installa la build di test di Cross86 per abilitarlo.</string>
+    <string name="container_cross86_enable_x86">Usa Cross86 per la traduzione Windows x86 (32 bit)</string>
 </resources>
 

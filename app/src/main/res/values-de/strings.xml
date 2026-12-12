@@ -466,7 +466,7 @@
     <string name="container_config_xinput_dinput_warning">Einige Spiele unterstützen möglicherweise beide APIs. Das gleichzeitige Aktivieren von XInput und DInput in solchen Spielen kann zu Steuerungsproblemen führen, wie z. B. bei The Binding of Isaac und der Resident Evil-Serie.</string>
     <string name="container_config_lc_all" translatable="false">LC_ALL</string>
     <string name="container_config_dll_emulator">32-Bit-Emulator</string>
-    <string name="container_config_emulator_wine_hint">Der Emulator wird durch die Wine-Version bestimmt. ARM64EC verwendet FEXCore, x86_64 verwendet Box64.</string>
+    <string name="container_config_emulator_wine_hint">Der Emulator richtet sich nach der Wine-Version. ARM64EC verwendet FEXCore; x86_64 unterstützt Box64 und das experimentelle Cross86 Linux.</string>
     <string name="container_config_label">Konfiguration</string>
     <string name="container_config_restart_required">Container neu starten, damit Änderungen wirksam werden</string>
     <string name="container_config_renderer">Renderer</string>
@@ -2509,7 +2509,7 @@ Installierter Pfad:
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">GPU-Treiber</string>
     <string name="retro_gpu_driver_system">System (Standard)</string>
-    <string name="retro_gpu_driver_hint">Installiere Turnip-Treiber unter Einstellungen \u2192 Treiber. Dieselben Treiber funktionieren für PC- und PS2-Spiele.</string>
+    <string name="retro_gpu_driver_hint">Installiere Turnip-Treiber unter Einstellungen → Treiber. Dieselben Treiber funktionieren für PC- und PS2-Spiele.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">PS2-HDD (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Virtuelles internes Laufwerk für HDD-basierte Spiele wie Final Fantasy XI. Startet das Spiel neu.</string>
@@ -2969,4 +2969,8 @@ Installierter Pfad:
     <string name="settings_drivers_routed">Treiber erkannt und für %1$s installiert.</string>
     <string name="linux_child_processes_message">Android begrenzt die Anzahl der Hintergrundprozesse einer App, und eine Linux-Sitzung nutzt weit mehr: Steam oder ein Spiel kann während des Spielens beendet werden. Aktiviere „Einschränkungen für untergeordnete Prozesse deaktivieren“ in den Entwickleroptionen. Jetzt öffnen?</string>
     <string name="linux_child_processes_adb">Android begrenzt die Anzahl der Hintergrundprozesse einer App, und eine Linux-Sitzung nutzt weit mehr: Steam oder ein Spiel kann während des Spielens beendet werden. Diese Android-Version hat dafür keinen Schalter. Führe an einem Computer aus:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">Cross86-Backend für ARM64EC</string>
+    <string name="container_cross86_enable">Cross86 für die Windows-x86-64-Übersetzung verwenden</string>
+    <string name="container_cross86_unavailable">Dieser Build enthält Cross86 nicht. Installiere den Cross86-Testbuild, um es zu aktivieren.</string>
+    <string name="container_cross86_enable_x86">Cross86 für die Windows-x86-Übersetzung (32-Bit) verwenden</string>
 </resources>

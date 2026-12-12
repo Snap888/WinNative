@@ -70,6 +70,44 @@ public class MangoHudView extends View {
   public static final int EL_CLOCK = 18;
   public static final int EL_THROTTLE = 19;
   public static final int ELEMENT_COUNT = 20;
+
+  // App-side preflight only; native loader/translation state remains UNKNOWN.
+  private static volatile boolean cross86Requested;
+  private static volatile boolean cross86Prepared;
+  private static volatile boolean cross86Wow64Requested;
+  private static volatile boolean cross86Wow64Prepared;
+  private static volatile boolean cross86LinuxRequested;
+  private static volatile boolean cross86LinuxPrepared;
+  private static volatile boolean cross86LinuxActive;
+  private static volatile String cross86RuntimeStatus = "BACKEND: NOT STARTED | ELF: UNKNOWN | PID: --";
+
+  public static void setCross86RuntimeDiagnostics(String status) {
+    cross86RuntimeStatus = status == null || status.trim().isEmpty()
+        ? "BACKEND: UNKNOWN | ELF: UNKNOWN | PID: --" : status;
+  }
+
+  public static void setCross86Diagnostics(boolean requested, boolean prepared) {
+    setCross86Diagnostics(requested, prepared, false, false);
+  }
+
+  public static void setCross86Diagnostics(boolean x64Requested, boolean x64Prepared,
+      boolean x86Requested, boolean x86Prepared) {
+    cross86Requested = x64Requested;
+    cross86Prepared = x64Requested && x64Prepared;
+    cross86Wow64Requested = x86Requested;
+    cross86Wow64Prepared = x86Requested && x86Prepared;
+  }
+
+  public static void setCross86LinuxDiagnostics(boolean requested, boolean prepared) {
+    setCross86LinuxDiagnostics(requested, prepared, false);
+  }
+
+  public static void setCross86LinuxDiagnostics(boolean requested, boolean prepared, boolean active) {
+    cross86LinuxRequested = requested;
+    cross86LinuxPrepared = requested && prepared;
+    cross86LinuxActive = requested && prepared && active;
+  }
+
   // Original ten elements plus both clock cells on; the rest opt-in.
   private static final int DEFAULT_ELEMENTS_MASK = 0xFFF;
 
@@ -1257,6 +1295,10 @@ public class MangoHudView extends View {
     }
     if (elements[EL_CLOCK]) smallRows++;
     if (elements[EL_THROTTLE] && throttleStatus > 0) smallRows++;
+    if (cross86Requested || cross86Wow64Requested || cross86LinuxRequested) {
+      smallRows += 2;
+      w = Math.max(w, smallCharW * 46f);
+    }
     w = Math.max(w, charW * 13f);
     float h = rows * rowH + smallRows * smallRowH;
     if (elements[EL_GRAPH]) {
@@ -1383,6 +1425,35 @@ public class MangoHudView extends View {
         String text = THROTTLE_TEXT[throttleStatus];
         int color = throttleStatus >= 3 ? C_THROTTLE_HOT : C_THROTTLE_WARN;
         drawOutlinedSmall(canvas, text, 0, text.length(), pad, y + smallBaseline, color);
+        y += smallRowH;
+      }
+      if (cross86Requested || cross86Wow64Requested || cross86LinuxRequested) {
+        String preparation;
+        String runtime;
+        boolean prepared;
+        if (cross86LinuxRequested) {
+          prepared = cross86LinuxPrepared;
+          preparation = prepared
+              ? "Cross86 Linux: LOADER READY | SHA256: OK"
+              : "Cross86 Linux: LOADER MISSING";
+          runtime = cross86LinuxActive
+              ? cross86RuntimeStatus
+              : "BACKEND: NOT ACTIVE | ELF: UNKNOWN | PID: --";
+        } else {
+          boolean x64Ok = !cross86Requested || cross86Prepared;
+          boolean x86Ok = !cross86Wow64Requested || cross86Wow64Prepared;
+          prepared = x64Ok && x86Ok;
+          String x64State = !cross86Requested ? "OFF" : cross86Prepared ? "READY" : "FAILED";
+          String x86State = !cross86Wow64Requested ? "OFF" : cross86Wow64Prepared ? "READY" : "FAILED";
+          preparation = "Cross86: x64 " + x64State + " | x86 " + x86State;
+          runtime = prepared ? cross86RuntimeStatus : "LOADER: NOT READY | PID: --";
+        }
+        int diagnosticColor = prepared ? C_GPU : C_THROTTLE_HOT;
+        drawOutlinedSmall(canvas, preparation, 0, preparation.length(), pad,
+            y + smallBaseline, diagnosticColor);
+        y += smallRowH;
+        drawOutlinedSmall(canvas, runtime, 0, runtime.length(), pad,
+            y + smallBaseline, C_TEXT);
         y += smallRowH;
       }
       if (elements[EL_GRAPH]) {

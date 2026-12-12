@@ -526,7 +526,7 @@
     <string name="container_config_xinput_dinput_warning">一部のゲームは両方の API に対応している場合があります。そのようなゲームで XInput と DInput を同時に有効にすると、The Binding of Isaac や Resident Evil シリーズなどのタイトルで見られるように、操作に問題が生じることがあります。</string>
     <string name="container_config_lc_all" translatable="false">LC_ALL</string>
     <string name="container_config_dll_emulator">32ビットエミュレーター</string>
-    <string name="container_config_emulator_wine_hint">エミュレーターは wine のバージョンによって決まります。ARM64EC は FEXCore、x86_64 は Box64 を使用します。</string>
+    <string name="container_config_emulator_wine_hint">エミュレーターは Wine のバージョンによって決まります。ARM64EC は FEXCore を使用し、x86_64 は Box64 と実験的な Cross86 Linux に対応します。</string>
     <string name="container_config_label">設定</string>
     <string name="container_config_restart_required">変更を反映するにはコンテナを再起動してください</string>
     <string name="container_config_renderer">レンダラー</string>
@@ -2505,7 +2505,7 @@
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">GPUドライバー</string>
     <string name="retro_gpu_driver_system">システム（デフォルト）</string>
-    <string name="retro_gpu_driver_hint">Turnipドライバーは設定 \u2192 ドライバーからインストールします。同じドライバーがPCとPS2の両方のゲームで動作します。</string>
+    <string name="retro_gpu_driver_hint">Turnipドライバーは設定 → ドライバーからインストールします。同じドライバーがPCとPS2の両方のゲームで動作します。</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">PS2 HDD (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Final Fantasy XI などの HDD ベースのゲーム用の仮想内蔵ドライブ。ゲームを再起動します。</string>
@@ -2966,4 +2966,8 @@
     <string name="settings_drivers_routed">ドライバーを識別し、%1$s用としてインストールしました。</string>
     <string name="linux_child_processes_message">Android はアプリのバックグラウンドプロセス数を制限しますが、Linux セッションはそれを大きく上回ります。プレイ中に Steam やゲームが終了されることがあります。開発者向けオプションで「子プロセスの制限を無効にする」をオンにしてください。今開きますか？</string>
     <string name="linux_child_processes_adb">Android はアプリのバックグラウンドプロセス数を制限しますが、Linux セッションはそれを大きく上回ります。プレイ中に Steam やゲームが終了されることがあります。この Android バージョンにその設定はありません。パソコンから次を実行してください:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">ARM64EC 用 Cross86 バックエンド</string>
+    <string name="container_cross86_enable">Windows x86-64 の変換に Cross86 を使用</string>
+    <string name="container_cross86_unavailable">このビルドには Cross86 が含まれていません。有効にするには Cross86 テストビルドをインストールしてください。</string>
+    <string name="container_cross86_enable_x86">Windows x86（32 ビット）の変換に Cross86 を使用</string>
 </resources>

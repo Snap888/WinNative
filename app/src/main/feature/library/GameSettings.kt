@@ -324,6 +324,7 @@ private fun graphicsCardExpandExit() =
 private val SettingSliderThumbSize = 18.dp
 private const val SettingSliderTrackScaleY = 0.5f
 private val SettingLabelSize = 11.sp
+private val SettingHintSize = 11.sp
 private val SettingLabelRowHeight = 22.dp
 private val SettingValueSize = 12.sp
 private val SettingSectionLabelSize = 12.sp
@@ -444,6 +445,9 @@ class GameSettingsStateHolder {
     val graphicsDriverEntries = mutableStateOf<List<String>>(emptyList())
     val selectedGraphicsDriver = mutableIntStateOf(0)
     val isArm64EC = mutableStateOf(false)
+    val cross86Enabled = mutableStateOf(false) // x86-64 ARM64EC frontend
+    val cross86Wow64Enabled = mutableStateOf(false) // 32-bit x86 WoW64 frontend
+    val cross86Available = mutableStateOf(false)
     val zinkModeEntries = mutableStateOf<List<String>>(emptyList())
     val selectedZinkMode = mutableIntStateOf(0)
     val graphicsDriverVersion = mutableStateOf("")
@@ -5505,6 +5509,36 @@ private fun AdvancedSection(
                 fontSize = SettingValueSize,
                 fontWeight = FontWeight.Medium
             )
+        }
+        Spacer(Modifier.height(SettingSectionGap))
+    }
+
+    // Cross86 exposes separate ARM64EC x86-64 and WoW64 x86 translators.
+    // Each switch is saved on this game shortcut, and both may be enabled together.
+    if (state.isArm64EC.value && !state.isContainerEditMode.value) {
+        SubsectionLabel(stringResource(R.string.container_cross86_title))
+        Spacer(Modifier.height(8.dp))
+        SettingGroup {
+            SettingSwitch(
+                label = stringResource(R.string.container_cross86_enable),
+                checked = state.cross86Enabled.value,
+                onCheckedChange = { state.cross86Enabled.value = it },
+                enabled = state.cross86Available.value,
+            )
+            SettingSwitch(
+                label = stringResource(R.string.container_cross86_enable_x86),
+                checked = state.cross86Wow64Enabled.value,
+                onCheckedChange = { state.cross86Wow64Enabled.value = it },
+                enabled = state.cross86Available.value,
+            )
+            if (!state.cross86Available.value) {
+                Text(
+                    text = stringResource(R.string.container_cross86_unavailable),
+                    color = TextPrimary.copy(alpha = 0.7f),
+                    fontSize = SettingHintSize,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
         }
         Spacer(Modifier.height(SettingSectionGap))
     }

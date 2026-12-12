@@ -466,7 +466,7 @@
     <string name="container_config_xinput_dinput_warning">일부 게임은 두 API를 모두 지원할 수 있습니다. 이러한 게임에서 XInput과 DInput을 동시에 활성화하면 The Binding of Isaac이나 Resident Evil 시리즈와 같은 타이틀에서 제어 문제가 발생할 수 있습니다.</string>
     <string name="container_config_lc_all" translatable="false">LC_ALL</string>
     <string name="container_config_dll_emulator">32비트 에뮬레이터</string>
-    <string name="container_config_emulator_wine_hint">에뮬레이터는 Wine 버전에 의해 결정됩니다. ARM64EC는 FEXCore를, x86_64는 Box64를 사용합니다.</string>
+    <string name="container_config_emulator_wine_hint">에뮬레이터는 Wine 버전에 따라 결정됩니다. ARM64EC는 FEXCore를 사용하고 x86_64는 Box64 및 실험적인 Cross86 Linux를 지원합니다.</string>
     <string name="container_config_label">구성</string>
     <string name="container_config_restart_required">변경 사항을 적용하려면 컨테이너를 다시 시작하세요</string>
     <string name="container_config_renderer">렌더러</string>
@@ -2508,7 +2508,7 @@
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">GPU 드라이버</string>
     <string name="retro_gpu_driver_system">시스템(기본값)</string>
-    <string name="retro_gpu_driver_hint">설정 \u2192 드라이버에서 Turnip 드라이버를 설치하세요. 동일한 드라이버가 PC와 PS2 게임 모두에서 작동합니다.</string>
+    <string name="retro_gpu_driver_hint">설정 → 드라이버에서 Turnip 드라이버를 설치하세요. 동일한 드라이버가 PC와 PS2 게임 모두에서 작동합니다.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">PS2 HDD (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Final Fantasy XI 같은 HDD 기반 게임용 가상 내장 드라이브. 게임을 다시 시작합니다.</string>
@@ -2969,5 +2969,9 @@
     <string name="settings_drivers_routed">드라이버를 식별하여 %1$s용으로 설치했습니다.</string>
     <string name="linux_child_processes_message">Android는 앱의 백그라운드 프로세스 수를 제한하지만 Linux 세션은 그보다 훨씬 많이 실행합니다. 플레이 중에 Steam이나 게임이 종료될 수 있습니다. 개발자 옵션에서 “하위 프로세스 제한 해제”를 켜세요. 지금 열까요?</string>
     <string name="linux_child_processes_adb">Android는 앱의 백그라운드 프로세스 수를 제한하지만 Linux 세션은 그보다 훨씬 많이 실행합니다. 플레이 중에 Steam이나 게임이 종료될 수 있습니다. 이 Android 버전에는 해당 설정이 없습니다. 컴퓨터에서 다음을 실행하세요:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">ARM64EC용 Cross86 백엔드</string>
+    <string name="container_cross86_enable">Windows x86-64 변환에 Cross86 사용</string>
+    <string name="container_cross86_unavailable">이 빌드에는 Cross86이 포함되어 있지 않습니다. 사용하려면 Cross86 테스트 빌드를 설치하세요.</string>
+    <string name="container_cross86_enable_x86">Windows x86(32비트) 변환에 Cross86 사용</string>
 </resources>
 

@@ -466,7 +466,7 @@
     <string name="container_config_xinput_dinput_warning">Nogle spil understøtter muligvis begge API\'er. At aktivere både XInput og DInput samtidigt i sådanne spil kan forårsage styringsproblemer, som det ses i titler som The Binding of Isaac og Resident Evil-serien.</string>
     <string name="container_config_lc_all" translatable="false">LC_ALL</string>
     <string name="container_config_dll_emulator">32bit Emulator</string>
-    <string name="container_config_emulator_wine_hint">Emulator bestemmes af Wine-versionen. ARM64EC bruger FEXCore, x86_64 bruger Box64.</string>
+    <string name="container_config_emulator_wine_hint">Emulatoren afhænger af Wine-versionen. ARM64EC bruger FEXCore; x86_64 understøtter Box64 og eksperimentel Cross86 Linux.</string>
     <string name="container_config_label">Konfiguration</string>
     <string name="container_config_restart_required">Genstart containeren for at ændringer træder i kraft</string>
     <string name="container_config_renderer">Renderer</string>
@@ -2518,7 +2518,7 @@ Installeret sti:
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">GPU-driver</string>
     <string name="retro_gpu_driver_system">System (Standard)</string>
-    <string name="retro_gpu_driver_hint">Installer Turnip-drivere under Indstillinger \u2192 Drivere. De samme drivere virker til både PC- og PS2-spil.</string>
+    <string name="retro_gpu_driver_hint">Installer Turnip-drivere under Indstillinger → Drivere. De samme drivere virker til både PC- og PS2-spil.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">PS2 HDD (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Virtuelt internt drev til HDD-baserede spil som Final Fantasy XI. Genstarter spillet.</string>
@@ -2969,4 +2969,8 @@ Installeret sti:
     <string name="settings_drivers_routed">Driveren blev identificeret og installeret til %1$s.</string>
     <string name="linux_child_processes_message">Android begrænser, hvor mange baggrundsprocesser en app må have, og en Linux-session bruger langt flere: Steam eller et spil kan blive lukket midt i spillet. Slå ”Deaktiver begrænsninger for underordnede processer” til i Udviklerindstillinger. Åbn dem nu?</string>
     <string name="linux_child_processes_adb">Android begrænser, hvor mange baggrundsprocesser en app må have, og en Linux-session bruger langt flere: Steam eller et spil kan blive lukket midt i spillet. Denne Android-version har ikke den indstilling. Kør fra en computer:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
+    <string name="container_cross86_title">Cross86-backend til ARM64EC</string>
+    <string name="container_cross86_enable">Brug Cross86 til Windows x86-64-oversættelse</string>
+    <string name="container_cross86_unavailable">Denne version indeholder ikke Cross86. Installer Cross86-testversionen for at aktivere det.</string>
+    <string name="container_cross86_enable_x86">Brug Cross86 til Windows x86-oversættelse (32-bit)</string>
 </resources>
