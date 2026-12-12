@@ -94,6 +94,31 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
    * session's critical path. Wine Mono's download prompt is switched off for this step only.
    */
   private void updatePrefixBeforeSession(EnvVars guestEnv, String wineLauncher, String explicitUpdateCommand, File rootDir, ImageFs imageFs) {
+    // The eager prefix migration must run with the previously working ARM64EC module.
+    // Running wineboot through a just-enabled Cross86 frontend can deadlock before the
+    // game session is created; switch only for this pre-session maintenance window.
+    boolean restoreCross86AfterUpdate = false;
+    File prefixRegistry = new File(rootDir, ImageFs.WINEPREFIX + "/system.reg");
+    if (cross86Arm64ecActive) {
+      String previousModule = container.getExtra("cross86PreviousModule", "");
+      if (!previousModule.isEmpty()) {
+        try (WineRegistryEditor registry = new WineRegistryEditor(prefixRegistry)) {
+          if (CROSS86_BACKUP_ABSENT.equals(previousModule)) {
+            registry.removeValue(CROSS86_REGISTRY_KEY, null);
+          } else {
+            registry.setStringValue(CROSS86_REGISTRY_KEY, null, previousModule);
+          }
+          restoreCross86AfterUpdate = true;
+          Log.i(TAG, "Cross86 ARM64EC: temporarily selected previous Wine emulator for prefix update: " + previousModule);
+        } catch (Throwable error) {
+          Log.e(TAG, "Cross86 ARM64EC: cannot switch to previous emulator for prefix update; aborting eager update", error);
+          return;
+        }
+      } else {
+        Log.w(TAG, "Cross86 ARM64EC: previous emulator journal missing; skipping eager prefix update");
+        return;
+      }
+    }
     try {
       File wineInf = new File(imageFs.getWinePath(), "share/wine/wine.inf");
       File stamp = new File(rootDir, ImageFs.WINEPREFIX + "/.update-timestamp");
@@ -156,6 +181,20 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       Log.i(TAG, "prefix update: finished in " + (System.currentTimeMillis() - started) + " ms");
     } catch (Throwable t) {
       Log.w(TAG, "prefix update: the step before the session failed; launching anyway", t);
+    } finally {
+      if (restoreCross86AfterUpdate) {
+        try (WineRegistryEditor registry = new WineRegistryEditor(prefixRegistry)) {
+          registry.setStringValue(CROSS86_REGISTRY_KEY, null, CROSS86_DLL_NAME);
+          String selected = registry.getStringValue(CROSS86_REGISTRY_KEY, null, null);
+          if (!CROSS86_DLL_NAME.equalsIgnoreCase(selected)) {
+            throw new IOException("Cross86 ARM64EC registry override was not restored after prefix update");
+          }
+          Log.i(TAG, "Cross86 ARM64EC: restored Cross86 module after prefix update");
+        } catch (Throwable error) {
+          Log.e(TAG, "Cross86 ARM64EC: failed to restore module after prefix update; refusing unsafe launch", error);
+          cross86Arm64ecPreflightFailed = true;
+        }
+      }
     }
   }
 
@@ -1698,11 +1737,13 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     addBox64EnvVars(envVars, enableBox64Logs);
     envVars.putAll(FEXCorePresetManager.getEnvVars(context, fexcorePreset));
 
-    if (cross86Arm64ecActive && cross86CacheServiceReady) {
-      // ARM64EC defaults to no shared artifact cache. Opt in only after the adjacent
-      // native ARM64 cache-service payload has passed its SHA-256 check.
-      envVars.put("CROSS86_SHARED_CODE_CACHE", "1");
-      Log.i(TAG, "Cross86 ARM64EC shared translated-code cache enabled");
+    // Keep the optional shared-code cache disabled until its service lifecycle has
+    // been validated on Android/Proton ARM64EC. A valid file hash only proves packaging,
+    // not that the service can start and complete its handshake without blocking Wine.
+    if (cross86Arm64ecActive) {
+      envVars.put("CROSS86_SHARED_CODE_CACHE", "0");
+      Log.i(TAG, "Cross86 ARM64EC shared code cache disabled pending on-device service validation"
+          + "; servicePayload=" + (cross86CacheServiceReady ? "verified" : "unavailable"));
     }
 
     if (cross86Arm64ecActive && emulatorLogs) {
