@@ -49,13 +49,14 @@ base_path = "app/src/main/res/values/strings.xml"
 base = {e.attrib.get("name"): (e.text or "") for e in ET.parse(base_path).getroot()}
 english_hint = base["container_config_emulator_wine_hint"]
 localized = 0
+bad_unicode_escapes = []
 for path in sorted(glob.glob("app/src/main/res/values*/strings.xml")):
     locale = os.path.basename(os.path.dirname(path))
     if locale == "values":
         continue
     raw = open(path, encoding="utf-8").read()
     if re.search(r"\\u", raw):
-        raise SystemExit(f"{locale}: avoid Java-style \\u escapes in Android XML; use the literal Unicode character")
+        bad_unicode_escapes.append(locale)
     values = {e.attrib.get("name"): (e.text or "") for e in ET.parse(path).getroot()}
     missing = required - values.keys()
     if missing:
@@ -63,6 +64,8 @@ for path in sorted(glob.glob("app/src/main/res/values*/strings.xml")):
     if values["container_config_emulator_wine_hint"] == english_hint:
         raise SystemExit(f"{locale}: Cross86 Wine hint is still English")
     localized += 1
+if bad_unicode_escapes:
+    raise SystemExit(f"Replace Java-style \\u escapes with literal Unicode in: {bad_unicode_escapes}")
 if localized < 20:
     raise SystemExit(f"Expected all locale packages; only checked {localized}")
 print(f"Cross86 architecture and localization checks passed ({localized} locale packages)")
