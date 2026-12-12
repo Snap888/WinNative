@@ -216,6 +216,7 @@ jobs:
           grep -q 'BTCpuSimulate' "$stage/wow64.txt"
           grep -q 'BTCpuThreadInit' "$stage/wow64.txt"
           file "$stage/cross86-cache-service.exe" | grep -q 'PE32+'
+          llvm-objdump -f "$stage/cross86-cache-service.exe" | grep -qi 'architecture: aarch64'
           sha256sum "$archive" | tee "$archive.sha256"
 
       - name: Upload Wine frontend package
@@ -327,6 +328,11 @@ jobs:
           install -m 0644 "$stage/cross86-arm64ec.dll" app/src/main/assets/cross86/cross86-arm64ec.dll
           sha256sum app/src/main/assets/cross86/cross86-arm64ec.dll | awk '{print $1}' > app/src/main/assets/cross86/cross86-arm64ec.dll.sha256
           test "$(wc -c < app/src/main/assets/cross86/cross86-arm64ec.dll.sha256)" -ge 64
+          # Cross86 ARM64EC looks for this native ARM64 service beside its builtin DLL.
+          test -s "$stage/cross86-cache-service.exe"
+          install -m 0755 "$stage/cross86-cache-service.exe" app/src/main/assets/cross86/cross86-cache-service.exe
+          sha256sum app/src/main/assets/cross86/cross86-cache-service.exe | awk '{print $1}' > app/src/main/assets/cross86/cross86-cache-service.exe.sha256
+          test "$(wc -c < app/src/main/assets/cross86/cross86-cache-service.exe.sha256)" -ge 64
 
       - name: Embed Cross86 Linux AArch64 loader for x86-64 guest processes
         run: |
@@ -365,6 +371,8 @@ jobs:
           test -s "$apk"
           unzip -l "$apk" | grep -q 'assets/cross86/cross86-arm64ec.dll'
           unzip -l "$apk" | grep -q 'assets/cross86/cross86-arm64ec.dll.sha256'
+          unzip -l "$apk" | grep -q 'assets/cross86/cross86-cache-service.exe'
+          unzip -l "$apk" | grep -q 'assets/cross86/cross86-cache-service.exe.sha256'
           unzip -l "$apk" | grep -q 'assets/cross86/linux/loader-linux'
           unzip -l "$apk" | grep -q 'assets/cross86/linux/loader-linux.sha256'
           mkdir -p artifacts
