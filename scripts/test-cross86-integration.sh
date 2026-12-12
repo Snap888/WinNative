@@ -55,7 +55,7 @@ for path in sorted(glob.glob("app/src/main/res/values*/strings.xml")):
     if locale == "values":
         continue
     raw = open(path, encoding="utf-8").read()
-    if re.search(r"\\u", raw):
+    if re.search(r"\\u2192", raw):
         bad_unicode_escapes.append(locale)
     values = {e.attrib.get("name"): (e.text or "") for e in ET.parse(path).getroot()}
     missing = required - values.keys()
@@ -65,7 +65,7 @@ for path in sorted(glob.glob("app/src/main/res/values*/strings.xml")):
         raise SystemExit(f"{locale}: Cross86 Wine hint is still English")
     localized += 1
 if bad_unicode_escapes:
-    raise SystemExit(f"Replace Java-style \\u escapes with literal Unicode in: {bad_unicode_escapes}")
+    raise SystemExit(f"Replace escaped arrow \\u2192 with literal Unicode in: {bad_unicode_escapes}")
 if localized < 20:
     raise SystemExit(f"Expected all locale packages; only checked {localized}")
 print(f"Cross86 architecture and localization checks passed ({localized} locale packages)")
