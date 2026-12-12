@@ -2513,7 +2513,7 @@
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">Драйвер GPU</string>
     <string name="retro_gpu_driver_system">Системний (За замовчуванням)</string>
-    <string name="retro_gpu_driver_hint">Встановіть драйвери Turnip у розділі Налаштування \u2192 Драйвери. Одні й ті самі драйвери працюють для ігор PC та PS2.</string>
+    <string name="retro_gpu_driver_hint">Встановіть драйвери Turnip у розділі Налаштування → Драйвери. Одні й ті самі драйвери працюють для ігор PC та PS2.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">HDD PS2 (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Віртуальний внутрішній диск для ігор на HDD, як-от Final Fantasy XI. Перезапускає гру.</string>
