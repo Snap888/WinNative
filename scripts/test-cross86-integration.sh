@@ -46,6 +46,9 @@ grep -Fq 'CROSS86_STARTED backend=' "$process"
 grep -Fq 'CROSS86_LOAD_ERROR backend=' "$process"
 grep -Fq 'describeElfMachine' "$process"
 grep -Fq 'setCross86RuntimeDiagnostics' "$hud"
+grep -Fq 'setCross86Diagnostics(cross86Requested, cross86Prepared, cross86Wow64Requested, cross86Wow64Prepared)' "$launcher"
+grep -Fq 'cross86Wow64Requested' app/src/main/runtime/display/ui/MangoHudView.java
+grep -Fq 'Cross86: x64 ' app/src/main/runtime/display/ui/MangoHudView.java
 
 python3 - <<'PY'
 import glob
