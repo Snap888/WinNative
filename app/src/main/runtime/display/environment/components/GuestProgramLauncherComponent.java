@@ -100,6 +100,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     // Running wineboot through a just-enabled Cross86 frontend can deadlock before the
     // game session is created; switch only for this pre-session maintenance window.
     boolean restoreCross86AfterUpdate = false;
+    boolean restoreCross86Wow64AfterUpdate = false;
     File prefixRegistry = new File(rootDir, ImageFs.WINEPREFIX + "/system.reg");
     if (cross86Arm64ecActive) {
       String previousModule = container.getExtra("cross86PreviousModule", "");
@@ -118,6 +119,25 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         }
       } else {
         Log.w(TAG, "Cross86 ARM64EC: previous emulator journal missing; skipping eager prefix update");
+        return;
+      }
+    }
+    if (cross86Wow64Active) {
+      String previousWow64Module = container.getExtra("cross86PreviousWow64Module", "");
+      if (previousWow64Module.isEmpty()) {
+        Log.w(TAG, "Cross86 WoW64: previous x86 emulator journal missing; skipping eager prefix update");
+        return;
+      }
+      try (WineRegistryEditor registry = new WineRegistryEditor(prefixRegistry)) {
+        if (CROSS86_BACKUP_ABSENT.equals(previousWow64Module)) {
+          registry.removeValue(CROSS86_WOW64_REGISTRY_KEY, null);
+        } else {
+          registry.setStringValue(CROSS86_WOW64_REGISTRY_KEY, null, previousWow64Module);
+        }
+        restoreCross86Wow64AfterUpdate = true;
+        Log.i(TAG, "Cross86 WoW64: temporarily selected previous x86 emulator for prefix update");
+      } catch (Throwable error) {
+        Log.e(TAG, "Cross86 WoW64: cannot switch to previous emulator for prefix update; aborting eager update", error);
         return;
       }
     }
@@ -195,6 +215,19 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         } catch (Throwable error) {
           Log.e(TAG, "Cross86 ARM64EC: failed to restore module after prefix update; refusing unsafe launch", error);
           cross86Arm64ecPreflightFailed = true;
+        }
+      }
+      if (restoreCross86Wow64AfterUpdate) {
+        try (WineRegistryEditor registry = new WineRegistryEditor(prefixRegistry)) {
+          registry.setStringValue(CROSS86_WOW64_REGISTRY_KEY, null, CROSS86_WOW64_DLL_NAME);
+          String selected = registry.getStringValue(CROSS86_WOW64_REGISTRY_KEY, null, null);
+          if (!CROSS86_WOW64_DLL_NAME.equalsIgnoreCase(selected)) {
+            throw new IOException("Cross86 WoW64 registry override was not restored after prefix update");
+          }
+          Log.i(TAG, "Cross86 WoW64: restored x86 module after prefix update");
+        } catch (Throwable error) {
+          Log.e(TAG, "Cross86 WoW64: failed to restore x86 module after prefix update; refusing unsafe launch", error);
+          cross86Wow64PreflightFailed = true;
         }
       }
     }
