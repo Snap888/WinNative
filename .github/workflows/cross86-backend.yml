@@ -215,6 +215,7 @@ jobs:
           grep -q 'coff-arm64x' "$stage/arm64ec.txt"
           grep -q 'coff-arm64' "$stage/wow64.txt"
           grep -a -q 'Wine builtin DLL' "$stage/cross86-arm64ec.dll"
+          grep -a -q 'Wine builtin DLL' "$stage/cross86-wow64.dll"
           grep -q 'DLL Name: ntdll.dll' "$stage/arm64ec.txt"
           grep -q 'BTCpuProcessInit' "$stage/wow64.txt"
           grep -q 'BTCpuSimulate' "$stage/wow64.txt"
