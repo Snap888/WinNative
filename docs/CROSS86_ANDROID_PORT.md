@@ -97,13 +97,13 @@ The Linux loader is not a substitute for Windows PE execution. Windows games req
 ## Acceptance criteria
 
 - Existing Box64/FEXCore containers launch unchanged.
-- cross86 is opt-in and isolated per container.
+- Cross86 remains opt-in and is selected independently per game shortcut for x86-64 and x86; both can be enabled together.
 - No Windows PE frontend is installed into Android `jniLibs`.
-- Wine loads the intended backend and initializes guest x86-64 code.
-- x86-64 test program passes integer, x87/SSE/AVX2 feature-gating, TLS, multithread, exception and file-I/O tests.
+- Wine loads `cross86-arm64ec.dll` for x86-64 guests through `Wow64\\amd64` and `cross86-wow64.dll` for x86 guests through `Wow64\\x86`.
+- Separate x86-64 and x86 test programs pass integer, SIMD feature-gating, TLS, multithread, exception and file-I/O tests.
 - Android 15 SELinux/seccomp restrictions are handled without weakening the app sandbox.
 - DXVK/VKD3D and Turnip remain independent of CPU backend selection.
-- Backend failure returns to Box64 without corrupting the prefix or container state.
+- A failed requested frontend aborts launch and restores the previous registry selection without corrupting the prefix or other architecture's selection.
 
 
 ## Upstream packaging and Wine hand-off audit (pinned cross86 revision)
