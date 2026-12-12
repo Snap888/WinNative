@@ -445,7 +445,8 @@ class GameSettingsStateHolder {
     val graphicsDriverEntries = mutableStateOf<List<String>>(emptyList())
     val selectedGraphicsDriver = mutableIntStateOf(0)
     val isArm64EC = mutableStateOf(false)
-    val cross86Enabled = mutableStateOf(false)
+    val cross86Enabled = mutableStateOf(false) // x86-64 ARM64EC frontend
+    val cross86Wow64Enabled = mutableStateOf(false) // 32-bit x86 WoW64 frontend
     val cross86Available = mutableStateOf(false)
     val zinkModeEntries = mutableStateOf<List<String>>(emptyList())
     val selectedZinkMode = mutableIntStateOf(0)
@@ -5512,9 +5513,9 @@ private fun AdvancedSection(
         Spacer(Modifier.height(SettingSectionGap))
     }
 
-    // Experimental cross86 replaces only the ARM64EC 64-bit translator.
-    // FEXCore remains selected for the separate 32-bit WoW64 path.
-    if (state.isArm64EC.value) {
+    // Cross86 exposes separate ARM64EC x86-64 and WoW64 x86 translators.
+    // Each switch is saved on this game shortcut, and both may be enabled together.
+    if (state.isArm64EC.value && !state.isContainerEditMode.value) {
         SubsectionLabel(stringResource(R.string.container_cross86_title))
         Spacer(Modifier.height(8.dp))
         SettingGroup {
@@ -5522,6 +5523,12 @@ private fun AdvancedSection(
                 label = stringResource(R.string.container_cross86_enable),
                 checked = state.cross86Enabled.value,
                 onCheckedChange = { state.cross86Enabled.value = it },
+                enabled = state.cross86Available.value,
+            )
+            SettingSwitch(
+                label = stringResource(R.string.container_cross86_enable_x86),
+                checked = state.cross86Wow64Enabled.value,
+                onCheckedChange = { state.cross86Wow64Enabled.value = it },
                 enabled = state.cross86Available.value,
             )
             if (!state.cross86Available.value) {
