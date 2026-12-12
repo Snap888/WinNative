@@ -64,6 +64,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   private boolean fexUnixLibsActive = false;
   private boolean cross86Arm64ecPreflightFailed = false;
   private boolean cross86Arm64ecActive = false;
+  private boolean cross86CacheServiceReady = false;
 
   // The session runs through winewayland.drv into the embedded compositor instead of the X server.
   private boolean waylandMode = false;
@@ -730,6 +731,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     File registryFile = new File(prefixDir, "system.reg");
 
     if (!requested) {
+      cross86CacheServiceReady = false;
       if (!applied && savedPrevious.isEmpty()) return false;
       return restoreCross86Registry(registryFile);
     }
@@ -777,7 +779,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
       // The frontend discovers this optional native ARM64 service beside its own DLL.
       // Without it translation still works, but the shared translated-code cache is unavailable.
-      boolean cacheServiceReady = installCross86CacheService(system32dir);
+      cross86CacheServiceReady = installCross86CacheService(system32dir);
 
       if (!registryFile.isFile()) {
         throw new IOException("Wine system.reg is missing; refusing to change ARM64EC module selection");
@@ -813,10 +815,11 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       }
 
       container.putExtra("cross86Applied", "1");
-      Log.i(TAG, "Cross86 ARM64EC backend enabled; cacheService=" + (cacheServiceReady ? "ready" : "unavailable")
+      Log.i(TAG, "Cross86 ARM64EC backend enabled; cacheService=" + (cross86CacheServiceReady ? "ready" : "unavailable")
           + "; 32-bit WoW64 remains on its configured backend");
       return true;
     } catch (Throwable error) {
+      cross86CacheServiceReady = false;
       Log.e(TAG, "Cross86 preflight failed; leaving Wine's previous ARM64EC backend selected", error);
       // If this was a retry after a partial install, restore the journaled value.
       restoreCross86Registry(registryFile);
@@ -1669,11 +1672,11 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     addBox64EnvVars(envVars, enableBox64Logs);
     envVars.putAll(FEXCorePresetManager.getEnvVars(context, fexcorePreset));
 
-    if (cross86Arm64ecActive) {
-      // ARM64EC defaults to no shared artifact cache. The cache service is staged beside
-      // cross86-arm64ec.dll, so opt into it only for the explicit Cross86 backend.
+    if (cross86Arm64ecActive && cross86CacheServiceReady) {
+      // ARM64EC defaults to no shared artifact cache. Opt in only after the adjacent
+      // native ARM64 cache-service payload has passed its SHA-256 check.
       envVars.put("CROSS86_SHARED_CODE_CACHE", "1");
-      Log.i(TAG, "Cross86 ARM64EC shared translated-code cache requested");
+      Log.i(TAG, "Cross86 ARM64EC shared translated-code cache enabled");
     }
 
     if (cross86Arm64ecActive && emulatorLogs) {
