@@ -16,6 +16,9 @@ grep -Fq 'CROSS86_WOW64_REGISTRY_KEY = "Software\\Microsoft\\Wow64\\x86"' "$laun
 grep -Fq 'configureCross86Wow64Backend(system32dir, cross86Wow64Requested)' "$launcher"
 grep -Fq 'cross86Wow64PreflightFailed' "$launcher"
 grep -Fq 'cross86Wow64Enabled' "$launcher"
+grep -Fq 'Cross86 WoW64: temporarily selected previous x86 emulator for prefix update' "$launcher"
+grep -Fq 'Cross86 WoW64: restored x86 module after prefix update' "$launcher"
+grep -Fq 'restoreCross86Wow64Registry(registryFile)' "$launcher"
 grep -Fq 'hasPeExport(ntdll, symbol)' "$launcher"
 # PE/COFF integers must be decoded little-endian (RandomAccessFile defaults to big-endian).
 grep -Fq 'readPeU16(file, 0)' "$launcher"
