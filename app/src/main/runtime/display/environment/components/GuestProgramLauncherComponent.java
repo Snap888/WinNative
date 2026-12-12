@@ -691,8 +691,13 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       cross86Requested = "1".equals(
           shortcut.getSettingExtra("cross86Enabled", cross86Requested ? "1" : "0"));
     }
+    boolean cross86StateWasApplied = "1".equals(container.getExtra("cross86Applied"))
+        || !container.getExtra("cross86PreviousModule", "").isEmpty();
     boolean cross86Prepared = configureCross86Backend(system32dir, cross86Requested);
-    cross86Arm64ecPreflightFailed = cross86Requested && !cross86Prepared;
+    boolean cross86StateStillApplied = "1".equals(container.getExtra("cross86Applied"))
+        || !container.getExtra("cross86PreviousModule", "").isEmpty();
+    cross86Arm64ecPreflightFailed = (cross86Requested && !cross86Prepared)
+        || (!cross86Requested && cross86StateWasApplied && cross86StateStillApplied);
     boolean cross86LinuxRequested = isCross86LinuxSelected();
     File cross86LinuxLoader = cross86LinuxRequested
         ? ensureCross86LinuxLoader(environment.getContext(), environment.getImageFs().getRootDir())
