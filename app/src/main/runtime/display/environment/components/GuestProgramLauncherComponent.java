@@ -1129,6 +1129,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
       addExistingGuestLibraryPath(paths, rootDir, new File(protonRoot, "lib"));
       addExistingGuestLibraryPath(paths, rootDir, new File(protonRoot, "lib64"));
       addExistingGuestLibraryPath(paths, rootDir, new File(protonRoot, "lib/x86_64-linux-gnu"));
+      addExistingGuestLibraryPath(paths, rootDir, new File(protonRoot, "lib/wine/x86_64-unix"));
+      addExistingGuestLibraryPath(paths, rootDir, new File(protonRoot, "lib64/wine/x86_64-unix"));
     }
     envVars.put("LD_LIBRARY_PATH", String.join(":", paths));
 
