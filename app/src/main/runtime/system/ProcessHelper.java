@@ -605,7 +605,16 @@ public abstract class ProcessHelper {
       }
 
       if (current == '\\\\' && quote != '\'') {
-        escaping = true;
+        char next = i + 1 < command.length() ? command.charAt(i + 1) : '\\0';
+        boolean escapesNext = quote == '"'
+            ? (next == '"' || next == '\\\\')
+            : (Character.isWhitespace(next) || next == '"' || next == '\\'' || next == '\\\\');
+        if (escapesNext) {
+          escaping = true;
+        } else {
+          // Preserve Windows path separators such as C:\\Program Files\\game.exe.
+          value.append(current);
+        }
         tokenStarted = true;
         continue;
       }
