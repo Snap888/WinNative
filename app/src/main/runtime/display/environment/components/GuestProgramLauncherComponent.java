@@ -691,10 +691,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     // Resolve the ARM64EC 64-bit backend per shortcut. The registry override is
     // prefix-scoped, so it is applied immediately before this Wine session starts.
     // FEXCore remains provisioned above for the independent 32-bit WoW64 path.
-    boolean cross86Requested = "1".equals(container.getExtra("cross86Enabled"));
-    if (shortcut != null) {
+    boolean arm64ecWine = wineInfo != null && wineInfo.isArm64EC();
+    boolean storedCross86Requested = "1".equals(container.getExtra("cross86Enabled"));
+    boolean cross86Requested = arm64ecWine && storedCross86Requested;
+    if (shortcut != null && arm64ecWine) {
       cross86Requested = "1".equals(
           shortcut.getSettingExtra("cross86Enabled", cross86Requested ? "1" : "0"));
+    } else if (!arm64ecWine && storedCross86Requested) {
+      Log.w(TAG, "Ignoring stale ARM64EC Cross86 setting for a non-ARM64EC Wine runtime");
     }
     boolean cross86StateWasApplied = "1".equals(container.getExtra("cross86Applied"))
         || !container.getExtra("cross86PreviousModule", "").isEmpty();
