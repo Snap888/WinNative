@@ -355,6 +355,7 @@ public abstract class ProcessHelper {
       boolean cross86Diagnostic = cross86Backend != null && cross86Backend.startsWith("cross86-");
       String loaderElf = splitCommand.length > 0 ? describeElfMachine(new File(splitCommand[0])) : "UNKNOWN";
       String guestElf = splitCommand.length > 1 ? describeElfMachine(new File(splitCommand[1])) : "UNKNOWN";
+      if ("cross86-arm64ec".equals(cross86Backend)) guestElf = "ARM64EC PE guest; host=" + loaderElf;
       if (cross86Diagnostic) {
         MangoHudView.setCross86RuntimeDiagnostics("BACKEND: " + cross86Backend + " | ELF: " + guestElf + " | PID: starting");
         Log.i(TAG, "CROSS86_LAUNCH backend=" + cross86Backend + " loader_elf=" + loaderElf
