@@ -796,7 +796,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     File cross86LinuxLoader = cross86LinuxRequested
         ? ensureCross86LinuxLoader(environment.getContext(), environment.getImageFs().getRootDir())
         : null;
-    MangoHudView.setCross86Diagnostics(cross86Requested, cross86Prepared);
+    MangoHudView.setCross86Diagnostics(cross86Requested, cross86Prepared, cross86Wow64Requested, cross86Wow64Prepared);
     MangoHudView.setCross86LinuxDiagnostics(cross86LinuxRequested, cross86LinuxLoader != null);
     Log.i(TAG, "Cross86 diagnostics: arm64ecRequested=" + cross86Requested
         + " arm64ecPrepared=" + cross86Prepared
@@ -1849,7 +1849,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
     SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
     boolean emulatorLogs = preferences.getBoolean("enable_emulator_logs", false);
-    boolean fexLogActive = wineInfo != null && wineInfo.isArm64EC() && !cross86Arm64ecActive
+    boolean fexLogActive = wineInfo != null && wineInfo.isArm64EC() && !cross86Arm64ecActive && !cross86Wow64Active
         && (container == null || !"wowbox64".equalsIgnoreCase(container.getEmulator()));
     boolean enableBox64Logs = emulatorLogs && !fexLogActive;
     boolean enableFexcoreLogs = emulatorLogs && fexLogActive;
@@ -1876,7 +1876,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
           + "; servicePayload=" + (cross86CacheServiceReady ? "verified" : "unavailable"));
     }
 
-    if (cross86Arm64ecActive && emulatorLogs) {
+    if ((cross86Arm64ecActive || cross86Wow64Active) && emulatorLogs) {
       // Capture Wine module-loader and exception diagnostics for the Cross86 builtin DLL.
       envVars.put("WINEDEBUG", "+loaddll,+seh,+tid");
     }
