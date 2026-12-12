@@ -14,6 +14,9 @@ grep -Fq 'CROSS86_REGISTRY_KEY = "Software\\Microsoft\\Wow64\\amd64"' "$launcher
 grep -Fq 'hasPeExport(ntdll, symbol)' "$launcher"
 grep -Fq 'restoreCross86Registry(registryFile)' "$launcher"
 grep -Fq 'cross86Arm64ecActive' "$launcher"
+grep -Fq 'installCross86CacheService(system32dir)' "$launcher"
+grep -Fq 'CROSS86_CACHE_SERVICE_NAME = "cross86-cache-service.exe"' "$launcher"
+grep -Fq 'cross86-cache-service.exe.sha256' "$launcher"
 
 # Launch-time diagnostics must report backend, both ELF identities, PID and failures.
 grep -Fq 'CROSS86_LAUNCH backend=' "$process"
