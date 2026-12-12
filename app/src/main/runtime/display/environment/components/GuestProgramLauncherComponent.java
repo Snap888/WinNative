@@ -115,7 +115,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
           restoreCross86AfterUpdate = true;
           Log.i(TAG, "Cross86 ARM64EC: temporarily selected previous Wine emulator for prefix update: " + previousModule);
         } catch (Throwable error) {
-          Log.e(TAG, "Cross86 ARM64EC: cannot switch to previous emulator for prefix update; aborting eager update", error);
+          Log.e(TAG, "Cross86 ARM64EC: cannot switch to previous emulator for prefix update; aborting launch", error);
+          cross86Arm64ecPreflightFailed = true;
           return;
         }
       } else {
@@ -138,7 +139,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         restoreCross86Wow64AfterUpdate = true;
         Log.i(TAG, "Cross86 WoW64: temporarily selected previous x86 emulator for prefix update");
       } catch (Throwable error) {
-        Log.e(TAG, "Cross86 WoW64: cannot switch to previous emulator for prefix update; aborting eager update", error);
+        Log.e(TAG, "Cross86 WoW64: cannot switch to previous emulator for prefix update; aborting launch", error);
+        cross86Wow64PreflightFailed = true;
         return;
       }
     }
