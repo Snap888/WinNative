@@ -878,7 +878,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
           while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
           output.getFD().sync();
         }
-        if (staged.length() < 256 * 1024 || !expectedHash.equals(sha256(staged))) {
+        if (staged.length() < 64 * 1024 || !expectedHash.equals(sha256(staged))) {
           staged.delete();
           throw new IOException("Cross86 WoW64 DLL failed size/SHA-256 validation");
         }
