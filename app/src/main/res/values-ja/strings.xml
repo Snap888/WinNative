@@ -2967,6 +2967,7 @@
     <string name="linux_child_processes_message">Android はアプリのバックグラウンドプロセス数を制限しますが、Linux セッションはそれを大きく上回ります。プレイ中に Steam やゲームが終了されることがあります。開発者向けオプションで「子プロセスの制限を無効にする」をオンにしてください。今開きますか？</string>
     <string name="linux_child_processes_adb">Android はアプリのバックグラウンドプロセス数を制限しますが、Linux セッションはそれを大きく上回ります。プレイ中に Steam やゲームが終了されることがあります。この Android バージョンにその設定はありません。パソコンから次を実行してください:\n\nadb shell settings put global settings_enable_monitor_phantom_procs false</string>
     <string name="container_cross86_title">ARM64EC 用 Cross86 バックエンド</string>
-    <string name="container_cross86_enable">64 ビット変換に Cross86 を使用</string>
+    <string name="container_cross86_enable">Windows x86-64 の変換に Cross86 を使用</string>
     <string name="container_cross86_unavailable">このビルドには Cross86 が含まれていません。有効にするには Cross86 テストビルドをインストールしてください。</string>
+    <string name="container_cross86_enable_x86">Windows x86（32 ビット）の変換に Cross86 を使用</string>
 </resources>
