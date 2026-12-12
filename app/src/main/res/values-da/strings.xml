@@ -2518,7 +2518,7 @@ Installeret sti:
     <!-- PS2 GPU driver selection -->
     <string name="retro_gpu_driver">GPU-driver</string>
     <string name="retro_gpu_driver_system">System (Standard)</string>
-    <string name="retro_gpu_driver_hint">Installer Turnip-drivere under Indstillinger \u2192 Drivere. De samme drivere virker til både PC- og PS2-spil.</string>
+    <string name="retro_gpu_driver_hint">Installer Turnip-drivere under Indstillinger → Drivere. De samme drivere virker til både PC- og PS2-spil.</string>
     <!-- PS2 virtual HDD + DNS host hint -->
     <string name="retro_ps2_hdd">PS2 HDD (DEV9)</string>
     <string name="retro_ps2_hdd_subtitle">Virtuelt internt drev til HDD-baserede spil som Final Fantasy XI. Genstarter spillet.</string>
