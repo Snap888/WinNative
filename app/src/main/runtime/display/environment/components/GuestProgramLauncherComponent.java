@@ -1047,14 +1047,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
           staged.delete();
           throw new IOException("Cross86 Linux loader failed size/SHA-256 validation");
         }
-        if (loader.exists() && !loader.delete()) {
-          staged.delete();
-          throw new IOException("Unable to replace stale Cross86 Linux loader");
-        }
-        if (!staged.renameTo(loader)) {
-          staged.delete();
-          throw new IOException("Unable to atomically install Cross86 Linux loader");
-        }
+        // Keep the last known-good loader recoverable if the process is interrupted
+        // or the staged replacement cannot be renamed into place.
+        replaceCross86Asset(staged, loader);
       }
       FileUtils.chmod(loader, 0755);
       Log.i(TAG, "Cross86 Linux loader ready: " + loader + " sha256=" + expectedHash);
