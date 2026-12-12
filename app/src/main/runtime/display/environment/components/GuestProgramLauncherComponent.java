@@ -62,6 +62,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
   private File workingDir;
   private Runnable preUnpackCallback;
   private boolean fexUnixLibsActive = false;
+  private boolean cross86Arm64ecPreflightFailed = false;
 
   // The session runs through winewayland.drv into the embedded compositor instead of the X server.
   private boolean waylandMode = false;
@@ -691,6 +692,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
           shortcut.getSettingExtra("cross86Enabled", cross86Requested ? "1" : "0"));
     }
     boolean cross86Prepared = configureCross86Backend(system32dir, cross86Requested);
+    cross86Arm64ecPreflightFailed = cross86Requested && !cross86Prepared;
     boolean cross86LinuxRequested = isCross86LinuxSelected();
     File cross86LinuxLoader = cross86LinuxRequested
         ? ensureCross86LinuxLoader(environment.getContext(), environment.getImageFs().getRootDir())
@@ -1529,6 +1531,13 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     Context context = environment.getContext();
     ImageFs imageFs = environment.getImageFs();
     File rootDir = imageFs.getRootDir();
+
+    // ARM64EC Cross86 changes a prefix-scoped Wine builtin module. Never continue
+    // silently with the old FEXCore module when the user explicitly requested Cross86.
+    if (wineInfo != null && wineInfo.isArm64EC() && cross86Arm64ecPreflightFailed) {
+      Log.e(TAG, "ARM64EC Cross86 was requested but its DLL/ntdll/registry preflight failed; refusing to launch with FEXCore fallback");
+      return -1;
+    }
 
     SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
     boolean emulatorLogs = preferences.getBoolean("enable_emulator_logs", false);
