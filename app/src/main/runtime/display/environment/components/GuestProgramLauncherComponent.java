@@ -918,9 +918,16 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     if (!applied && backup.isEmpty()) return false;
     if (!registryFile.isFile()) return false;
     try (WineRegistryEditor registry = new WineRegistryEditor(registryFile)) {
-      if (backup.isEmpty() || CROSS86_BACKUP_ABSENT.equals(backup))
+      if (backup.isEmpty() || CROSS86_BACKUP_ABSENT.equals(backup)) {
         registry.removeValue(CROSS86_WOW64_REGISTRY_KEY, null);
-      else registry.setStringValue(CROSS86_WOW64_REGISTRY_KEY, null, backup);
+        if (registry.getStringValue(CROSS86_WOW64_REGISTRY_KEY, null, null) != null)
+          throw new IOException("Previous x86 WoW64 emulator value was not removed");
+      } else {
+        registry.setStringValue(CROSS86_WOW64_REGISTRY_KEY, null, backup);
+        String restored = registry.getStringValue(CROSS86_WOW64_REGISTRY_KEY, null, null);
+        if (!backup.equalsIgnoreCase(restored))
+          throw new IOException("Previous x86 WoW64 emulator value was not restored");
+      }
     } catch (Throwable error) {
       Log.e(TAG, "Failed to restore previous x86 WoW64 emulator selection", error);
       return false;
