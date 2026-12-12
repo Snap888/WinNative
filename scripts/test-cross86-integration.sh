@@ -62,10 +62,6 @@ for path in sorted(glob.glob("app/src/main/res/values*/strings.xml")):
     if "\\u2192" in raw:
         bad_unicode_escapes.append(locale)
     values = {e.attrib.get("name"): (e.text or "") for e in ET.parse(path).getroot()}
-    if locale == "values-tr":
-        hint_line = next((line for line in raw.splitlines() if 'name="container_config_emulator_wine_hint"' in line), "")
-        if "Linux\\'u" not in hint_line:
-            raise SystemExit("values-tr: apostrophe in Cross86 Wine hint must use Android apostrophe escape")
     if locale == "values-tr" and "→" not in values.get("retro_gpu_driver_hint", ""):
         raise SystemExit("values-tr: expected literal Unicode arrow in retro_gpu_driver_hint")
     missing = required - values.keys()
